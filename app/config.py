@@ -46,6 +46,8 @@ class AppConfig:
     idle_playlist_id: str = ""
     play_quality: str = "standard"
     netease_scrobble: bool = False
+    auto_check_update: bool = True
+    update_mirror: str = "自动选择"
     volume: int = 80
     user_blacklist: list[dict[str, str]] = field(default_factory=list)
     song_blacklist: list[dict[str, str]] = field(default_factory=list)

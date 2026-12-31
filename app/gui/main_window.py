@@ -92,6 +92,8 @@ class MainWindow(QMainWindow):
         self._ui_timer.start()
 
         QTimer.singleShot(0, self._start_service_once)
+        if bool(getattr(self.store.config, "auto_check_update", True)):
+            QTimer.singleShot(3500, self._auto_check_updates)
 
     # ------------------------------------------------------------------
     # UI 构建
@@ -164,6 +166,7 @@ class MainWindow(QMainWindow):
             ("4", "弹幕与点歌设置"),
             ("5", "黑名单与历史"),
             ("6", "OBS 叠加层"),
+            ("7", "关于软件"),
         ]:
             item = QListWidgetItem(f"{icon}   {text}")
             self.nav_list.addItem(item)
@@ -203,6 +206,12 @@ class MainWindow(QMainWindow):
 
         self.obs_page = ObsOverlayPage(self.service, self.service.obs_overlay_url, self)
         self.stack.addWidget(self.obs_page)
+
+        from app.gui.about_page import AboutPage
+
+        self.about_page = AboutPage(self.store, self.service, self)
+        self.about_page.updateStarted.connect(self.service.stop)
+        self.stack.addWidget(self.about_page)
 
         self.statusBar().showMessage("就绪：在「弹幕与点歌设置」扫码登录 B 站，在「网易云音乐」扫码登录网易云即可开始点歌")
 
@@ -468,6 +477,11 @@ class MainWindow(QMainWindow):
                 pass
         if row == 5:
             self._update_obs_url_display()
+
+    def _auto_check_updates(self) -> None:
+        if self._closing:
+            return
+        self.about_page.check_for_updates(manual=False)
 
     def _start_service_once(self) -> None:
         if self._service_started or self._closing:
@@ -946,6 +960,10 @@ class MainWindow(QMainWindow):
         self._closing = True
         try:
             self._ui_timer.stop()
+        except Exception:
+            pass
+        try:
+            self.about_page.shutdown()
         except Exception:
             pass
         try:

@@ -2,6 +2,9 @@
 
 一个基于 Python + PySide6 的桌面弹幕点歌工具（原生 GUI，非 WebUI）。支持网易云音乐和 B 站扫码登录、网易云歌曲与 B 站视频（仅音频）点歌、空闲歌单自动播放，并内置 OBS 浏览器源透明叠加层。
 
+
+开源仓库：https://github.com/amaneyunomi/bilibili-diangeji
+
 ## 功能概览
 
 - 桌面原生 GUI：播放控制、点歌队列、手动点歌、模拟弹幕测试、运行日志、黑名单与点歌历史均在桌面窗口内完成。
@@ -11,6 +14,8 @@
 - B 站视频点播（仅音频）：发送 `点播 BV号` 即可后台解析并下载音轨播放，不渲染视频画面，音轨自动本地缓存。
 - 空闲歌单与插队：无人点歌时循环播放指定网易云歌单，观众点歌自动插队优先播放。
 - 歌词同步与叠加层：内置本地 HTTP + SSE 服务，向 OBS 浏览器源实时推送封面、标题、点歌人、进度、歌词和提示气泡。
+- 关于软件与自动更新：左侧「关于软件」页声明开源仓库并提供快捷链接，支持从 GitHub Releases 检查更新、下载更新包并自动完成替换与重启。
+- 多更新源切换：支持 GitHub 官方直连及多个常用 GitHub 下载加速镜像（参考 [GitHub 镜像站指南](https://freevaults.com/github-mirror-daily-updates/)），默认「自动选择」会在直连失败时自动尝试可用镜像。
 
 ## 弹幕指令
 
@@ -49,6 +54,30 @@ python main.py
 1. 登录网易云：进入「网易云音乐」页，点击「网易云扫码登录」并用网易云音乐 App 扫码确认。黑胶 VIP 歌曲需登录账号本身具备 VIP 权限；无版权或仅提供试听的歌曲会自动跳过。
 2. 连接弹幕：进入「弹幕与点歌设置」页，选择「扫码账号直连」，点击「B站扫码登录」用手机哔哩哔哩 App 扫码确认。主播本人可留空房间号，直接点击「保存并连接弹幕」。
 3. 管理员设置：登录的 B 站账号本人自动拥有管理员权限；如需房管协助切歌，在「管理员 UID」中填入对应 UID。
+
+## 发布新版本与自动更新版本号规则
+
+软件判断是否为最新版本时，**优先按 `versionCode`（整数，每次发布递增 1）比较**：远端 `versionCode` 大于本地 `app/version.py` 中的 `VERSION_CODE` 才判定有新版本；`versionCode` 相同或更小时，即使 tag 字符串更大也不视为新版本。仅当 Release 未提供 `versionCode` 时，才回退比较 tag 语义化版本号。
+
+发布流程：
+1. 运行 `python scripts/bump_version.py --patch` 自动递增 `VERSION_CODE`（并更新版本展示号），打包并上传 `dist/BiliOrderSong-Portable.exe`（正确文件名为 `BiliOrderSong-Portable.exe`）与 `dist/BiliOrderSong-win64.zip` 到 GitHub Release。
+2. 在 Release 正文或附件中声明 `versionCode`（两种方式任选其一，或同时写）：
+   - 在 Release 附件中上传 `version.json`，内容如 `{"versionName": "1.0.1", "versionCode": 2}`；
+   - 或直接在 Release 说明正文里写一行 `versionCode: 2`。
+
+## 旧版本升级到支持自动更新
+
+没有内置「关于软件 / 自动更新」功能的旧版，可用 `scripts/update_legacy.ps1`（或双击 `scripts/update_legacy.bat`）直接升级到最新 Release：
+
+1. 把 `scripts/update_legacy.ps1` 和 `scripts/update_legacy.bat` 放到旧版 EXE 所在文件夹（或者放在任意位置后手动选择旧版目录）。
+2. 双击 `update_legacy.bat`（无需安装 Python），脚本会**先关闭正在运行的点歌程序**，再通过 GitHub 镜像源从最新 Release 下载发行版压缩包（`BiliOrderSong-win64.zip`）保存到本地，解压合并到旧版目录并自动重启软件（若旧版是单文件便携版，旧 `BiliOrderSong-Portable.exe` 会自动备份移出，新版入口为同目录下的 `BiliOrderSong.exe`）。
+   - 若直连 GitHub 网络不稳定，可附加 `-Mirror "自动选择"`（默认）或 `-Mirror "https://ghproxy.net/"` 等镜像前缀指定加速源。
+3. 登录状态、直播间配置和歌单保存在 `%APPDATA%\BiliOrderSong`（或旧版配置目录），不受覆盖升级影响。
+4. 若网络无法直连 GitHub，也可先通过镜像站手动下载好 `BiliOrderSong-win64.zip` 压缩包，再运行（`-TargetDir` 指定要合并到的旧版目录）：
+
+   ```powershell
+   powershell -NoProfile -ExecutionPolicy Bypass -File scripts/update_legacy.ps1 -TargetDir "D:\Tools\BiliOrderSong" -LocalPackage "D:\Downloads\BiliOrderSong-win64.zip"
+   ```
 
 ## 在 OBS 中接入
 
@@ -106,4 +135,4 @@ python -m pytest tests/ -q
 - 网易云扫码登录与加密参考：[cloudy](https://github.com/nya-owo/cloudy)（AGPL-3.0）及其插件 [cloudy-netease](https://github.com/nya-owo/cloudy-netease)
 - B 站扫码登录参考：[PiliPlus](https://github.com/bggRGjQaUbCoE/PiliPlus)
 
-本项目仅供学习与技术交流，与哔哩哔哩、网易云音乐官方无关，音乐版权归各权利人所有。详细使用说明和常见问题请阅读同目录下的 `使用指南.md` 或 `使用指南.txt`。
+本项目仅供学习与技术交流，与哔哩哔哩、网易云音乐官方无关，音乐版权归各权利人所有。新用户请先阅读 `快速使用说明.txt`，详细功能说明、常见问题与进阶配置请阅读 `进阶使用说明.md`。
