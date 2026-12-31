@@ -61,9 +61,8 @@ python main.py
 
 发布流程：
 1. 运行 `python scripts/bump_version.py --patch` 自动递增 `VERSION_CODE`（并更新版本展示号），打包并上传 `dist/BiliOrderSong-Portable.exe`（正确文件名为 `BiliOrderSong-Portable.exe`）与 `dist/BiliOrderSong-win64.zip` 到 GitHub Release。
-2. 在 Release 正文或附件中声明 `versionCode`（两种方式任选其一，或同时写）：
-   - 在 Release 附件中上传 `version.json`，内容如 `{"versionName": "1.0.1", "versionCode": 2}`；
-   - 或直接在 Release 说明正文里写一行 `versionCode: 2`。
+2. **更新说明直接写 GitHub Release 正文（Release Note）**，软件会自动获取并展示给用户，不要在 Release Note 里放 `versionCode`。
+3. **版本代码通过 Release 附件 `version.json` 提供**：在 Release 附件中上传 `version.json`，内容如 `{"versionName": "1.0.2", "versionCode": 3}`（软件只从该附件或 tag 中读取 `versionCode` 判断是否为最新版本）。
 
 ## 旧版本升级到支持自动更新
 

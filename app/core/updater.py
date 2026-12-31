@@ -198,7 +198,8 @@ def is_update_available(
     remote_code = release.version_code
     if remote_code is None:
         effective_mirror = mirror if mirror != DEFAULT_MIRROR_CHOICE else (release.mirror_key or DEFAULT_MIRROR_CHOICE)
-        remote_code = _extract_code_from_assets_json(release, mirror=effective_mirror) or _extract_code_from_text(release.notes) or _extract_code_from_text(release.tag)
+        # 只从 version.json / update.json 附件或 tag 中提取 versionCode，不解析 Release 正文，保证正文只作为更新说明
+        remote_code = _extract_code_from_assets_json(release, mirror=effective_mirror) or _extract_code_from_text(release.tag)
         release.version_code = remote_code
     if remote_code is not None:
         return int(remote_code) > int(current_code)
@@ -208,6 +209,12 @@ def is_update_available(
 def _extract_code_from_text(text: str) -> int | None:
     m = re.search(r'version[_\-]?code\s*["\']?\s*[:=]\s*["\']?(\d+)', str(text or ""), re.IGNORECASE)
     return int(m.group(1)) if m else None
+
+
+def clean_release_notes(notes: str) -> str:
+    """清理正文中的 versionCode 声明行，只把纯更新说明展示给用户。"""
+    cleaned = re.sub(r"(?im)^\s*version[_\-]?code\s*[:=]\s*[\"']?\d+[\"']?[^\S\n]*(?:\r?\n|$)", "", str(notes or ""))
+    return re.sub(r"\n{3,}", "\n\n", cleaned).strip()
 
 
 def _extract_code_from_assets_json(

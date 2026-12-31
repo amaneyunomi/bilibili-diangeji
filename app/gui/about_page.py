@@ -236,7 +236,8 @@ class AboutPage(QWidget):
             return
 
         self._latest = release
-        self.notes_edit.setPlainText(f"{release.tag}  {release.name}\n\n{release.notes or '（无更新说明）'}")
+        clean_notes = updater.clean_release_notes(release.notes)
+        self.notes_edit.setPlainText(f"{release.tag}  {release.name}\n\n{clean_notes or '（无更新说明）'}")
         remote_code_text = f"，代码号 {release.version_code}" if release.version_code is not None else ""
         if updater.is_update_available(release, VERSION_CODE, self.current_version()):
             self.status_label.setText(

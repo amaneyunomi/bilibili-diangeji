@@ -220,14 +220,22 @@ def test_version_code_priority_over_tag():
 
     assert VERSION_CODE >= 1
 
+    # notes 中的 versionCode 不参与判断（保持 Release Note 纯净），从 tag 中读取兼容值
     r = updater.ReleaseInfo("v0.1", "旧标签但新构建", "versionCode: 5", "https://example.com", [])
-    assert updater.is_update_available(r, current_code=VERSION_CODE) is True
-    assert r.version_code == 5
+    assert updater.is_update_available(r, current_code=VERSION_CODE) is False
+    assert updater.clean_release_notes("修复 bug\nversionCode: 5\n新增功能") == "修复 bug\n新增功能"
 
-    r2 = updater.ReleaseInfo("v99.9.9", "高tag同代码号", "versionCode: 1", "https://example.com", [])
+    r_tag = updater.ReleaseInfo("v1.0.0-versionCode:5", "标签带代码号", "", "https://example.com", [])
+    assert updater.is_update_available(r_tag, current_code=VERSION_CODE) is True
+    assert r_tag.version_code == 5
+
+    # 高 tag 但 version.json 代码号相同则不更新
+    r2 = updater.ReleaseInfo("v99.9.9", "高tag同代码号", "正常更新说明", "https://example.com", [])
+    r2.version_code = 1
     assert updater.is_update_available(r2, current_code=1) is False
 
-    r3 = updater.ReleaseInfo("v0.5", "低代码号", "versionCode: 2", "https://example.com", [])
+    r3 = updater.ReleaseInfo("v0.5", "低代码号", "正常更新说明", "https://example.com", [])
+    r3.version_code = 2
     assert updater.is_update_available(r3, current_code=2) is False
     assert updater.is_update_available(r3, current_code=3) is False
 
