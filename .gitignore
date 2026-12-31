@@ -1,0 +1,13 @@
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+build/
+dist/
+*.spec
+!BiliOrderSong.spec
+!BiliOrderSong-OneFile.spec
+data/
+.pytest_cache/
+config.local.json
+*.log

@@ -1,0 +1,1264 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>弹幕点歌台</title>
+<style>
+  :root {
+    --theme: #ec4141;
+    --text: #f5f7fc;
+    --muted: rgba(233, 237, 248, 0.66);
+    --faint: rgba(233, 237, 248, 0.42);
+    --line: rgba(255, 255, 255, 0.075);
+    --card-bg: linear-gradient(155deg, rgba(26, 29, 42, 0.84), rgba(12, 14, 22, 0.8));
+    --card-border: rgba(255, 255, 255, 0.09);
+  }
+
+  * {
+    box-sizing: border-box;
+  }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    background: transparent;
+    overflow: hidden;
+  }
+
+  body {
+    font-family: "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", "Noto Sans SC", "Segoe UI", sans-serif;
+    color: var(--text);
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+    user-select: none;
+  }
+
+  ::-webkit-scrollbar {
+    display: none;
+    width: 0;
+    height: 0;
+  }
+
+  [hidden] {
+    display: none !important;
+  }
+
+  .app {
+    width: 100%;
+    padding: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .glass {
+    background: var(--card-bg);
+    border: 1px solid var(--card-border);
+    border-radius: 16px;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+    -webkit-backdrop-filter: blur(18px) saturate(140%);
+    backdrop-filter: blur(18px) saturate(140%);
+  }
+
+  /* ---------- 顶部栏 ---------- */
+  .topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 0 2px;
+  }
+
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .brand-mark {
+    flex: 0 0 auto;
+    width: 26px;
+    height: 26px;
+    border-radius: 9px;
+    background: var(--theme);
+    color: #fff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 14px;
+    font-weight: 700;
+    line-height: 1;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.28);
+  }
+
+  .brand-title {
+    font-size: 14px;
+    font-weight: 700;
+    letter-spacing: 0.6px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    color: #f5f7fc;
+    text-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
+    background: rgba(12, 14, 22, 0.72);
+    padding: 6px 12px;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.09);
+    -webkit-backdrop-filter: blur(10px);
+    backdrop-filter: blur(10px);
+  }
+
+  .conn-badge {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 9px;
+    border-radius: 999px;
+    background: rgba(12, 14, 22, 0.72);
+    border: 1px solid rgba(255, 255, 255, 0.09);
+    font-size: 10.5px;
+    color: var(--muted);
+    line-height: 1;
+    -webkit-backdrop-filter: blur(10px);
+    backdrop-filter: blur(10px);
+  }
+
+  .conn-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: #8a8f9e;
+    transition: background 0.2s ease, box-shadow 0.2s ease;
+  }
+
+  .conn-badge[data-state="on"] .conn-dot {
+    background: #2bd576;
+    box-shadow: 0 0 0 3px rgba(43, 213, 118, 0.16), 0 0 8px rgba(43, 213, 118, 0.75);
+  }
+
+  .conn-badge[data-state="on"] {
+    color: rgba(226, 250, 236, 0.86);
+  }
+
+  .conn-badge[data-state="off"] .conn-dot {
+    background: #ff5a5f;
+    box-shadow: 0 0 0 3px rgba(255, 90, 95, 0.14);
+  }
+
+  /* ---------- 正在播放 ---------- */
+  .now-card {
+    padding: 14px;
+    display: grid;
+    grid-template-columns: 78px minmax(0, 1fr);
+    column-gap: 13px;
+    row-gap: 12px;
+    align-items: center;
+  }
+
+  .cover-wrap {
+    position: relative;
+    width: 78px;
+    height: 78px;
+    border-radius: 13px;
+    overflow: hidden;
+    background: #1a1d29;
+    box-shadow: 0 8px 18px rgba(0, 0, 0, 0.42), inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+  }
+
+  .cover-img {
+    display: none;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    position: absolute;
+    inset: 0;
+  }
+
+  .cover-fallback {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 30px;
+    color: rgba(255, 255, 255, 0.9);
+    background:
+      radial-gradient(circle at 28% 22%, rgba(255, 255, 255, 0.28), transparent 52%),
+      linear-gradient(145deg, var(--theme), rgba(12, 13, 20, 0.94));
+  }
+
+  .now-info {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .now-eyebrow {
+    font-size: 10px;
+    letter-spacing: 1.4px;
+    color: var(--faint);
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    line-height: 1;
+  }
+
+  .now-eyebrow::before {
+    content: "";
+    width: 3px;
+    height: 9px;
+    border-radius: 2px;
+    background: var(--theme);
+  }
+
+  .song-name {
+    font-size: 16.5px;
+    font-weight: 700;
+    line-height: 1.3;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    letter-spacing: 0.2px;
+  }
+
+  .song-artist {
+    font-size: 12px;
+    color: var(--muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .now-meta {
+    margin-top: 2px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    flex-wrap: nowrap;
+  }
+
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    min-width: 0;
+    max-width: 100%;
+    padding: 3px 8px;
+    border-radius: 999px;
+    font-size: 10.5px;
+    line-height: 1.25;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    background: rgba(255, 255, 255, 0.075);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    color: rgba(240, 243, 251, 0.86);
+  }
+
+  .chip-requester {
+    flex: 0 1 auto;
+  }
+
+  .chip-requester.is-idle {
+    color: rgba(255, 255, 255, 0.92);
+    background: rgba(255, 255, 255, 0.1);
+  }
+
+  .play-state {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 8px;
+    border-radius: 999px;
+    font-size: 10.5px;
+    line-height: 1.25;
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.07);
+    color: var(--muted);
+    white-space: nowrap;
+  }
+
+  .play-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: #8a8f9e;
+    flex: 0 0 auto;
+  }
+
+  .play-state[data-state="playing"] .play-dot {
+    background: #2bd576;
+    box-shadow: 0 0 6px rgba(43, 213, 118, 0.85);
+    animation: pulse 1.8s ease-in-out infinite;
+  }
+
+  .play-state[data-state="playing"] {
+    color: rgba(214, 250, 230, 0.9);
+  }
+
+  .play-state[data-state="paused"] .play-dot {
+    background: #f5a623;
+    box-shadow: 0 0 6px rgba(245, 166, 35, 0.7);
+  }
+
+  .play-state[data-state="paused"] {
+    color: rgba(255, 236, 205, 0.9);
+  }
+
+  .progress-row {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+
+  .progress-track {
+    width: 100%;
+    height: 6px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.1);
+    overflow: hidden;
+    box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.35);
+  }
+
+  .progress-fill {
+    width: 0%;
+    height: 100%;
+    border-radius: 999px;
+    background:
+      linear-gradient(90deg, rgba(255, 255, 255, 0.32), rgba(255, 255, 255, 0) 42%),
+      var(--theme);
+    box-shadow: 0 0 10px rgba(255, 255, 255, 0.16);
+    transition: width 0.28s linear;
+  }
+
+  .time-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 10.5px;
+    line-height: 1;
+    color: var(--faint);
+    font-variant-numeric: tabular-nums;
+    letter-spacing: 0.3px;
+  }
+
+  /* ---------- 歌词 ---------- */
+  .lyric-bar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 12px;
+    border-radius: 12px;
+    background: linear-gradient(90deg, rgba(20, 22, 32, 0.78), rgba(16, 18, 27, 0.62));
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.26);
+    -webkit-backdrop-filter: blur(14px);
+    backdrop-filter: blur(14px);
+    min-width: 0;
+  }
+
+  .lyric-icon {
+    flex: 0 0 auto;
+    color: var(--theme);
+    font-size: 13px;
+    line-height: 1;
+    filter: drop-shadow(0 0 6px rgba(255, 255, 255, 0.18));
+  }
+
+  .lyric-text {
+    flex: 1 1 auto;
+    min-width: 0;
+    font-size: 12.5px;
+    line-height: 1.4;
+    color: rgba(244, 247, 255, 0.92);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    letter-spacing: 0.3px;
+  }
+
+  /* ---------- 点歌队列 ---------- */
+  .queue-section {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-height: 0;
+  }
+
+  .section-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 2px;
+  }
+  .section-head {
+    background: rgba(12, 14, 22, 0.68);
+    border-radius: 999px;
+    padding: 5px 10px 5px 12px;
+    border: 1px solid rgba(255, 255, 255, 0.07);
+  }
+
+  .section-title-wrap {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+  }
+
+  .section-accent {
+    width: 3px;
+    height: 13px;
+    border-radius: 2px;
+    background: var(--theme);
+    box-shadow: 0 0 8px rgba(255, 255, 255, 0.15);
+  }
+
+  .section-title {
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: 0.8px;
+    color: rgba(244, 247, 255, 0.94);
+    text-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
+  }
+
+  .queue-count {
+    min-width: 22px;
+    height: 18px;
+    padding: 0 7px;
+    border-radius: 999px;
+    background: rgba(12, 14, 22, 0.72);
+    border: 1px solid rgba(255, 255, 255, 0.09);
+    color: var(--muted);
+    font-size: 10.5px;
+    line-height: 16px;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .queue-list {
+    padding: 4px 12px;
+    overflow: hidden;
+  }
+
+  .queue-row {
+    display: grid;
+    grid-template-columns: 24px minmax(0, 1fr) auto;
+    align-items: center;
+    column-gap: 9px;
+    padding: 8px 0;
+    border-bottom: 1px solid var(--line);
+    min-width: 0;
+  }
+
+  .queue-row:last-child {
+    border-bottom: none;
+  }
+
+  .queue-index {
+    width: 24px;
+    height: 24px;
+    border-radius: 8px;
+    background: rgba(255, 255, 255, 0.065);
+    color: var(--muted);
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 24px;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .queue-row:first-child .queue-index {
+    background: var(--theme);
+    color: #fff;
+    box-shadow: 0 3px 10px rgba(0, 0, 0, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.26);
+  }
+
+  .queue-main {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .queue-name {
+    font-size: 12.5px;
+    font-weight: 600;
+    color: rgba(246, 248, 255, 0.95);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    line-height: 1.3;
+  }
+
+  .queue-artist {
+    font-size: 10.5px;
+    color: var(--faint);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    line-height: 1.3;
+  }
+
+  .queue-side {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    min-width: 0;
+    max-width: 104px;
+  }
+
+  .queue-user {
+    font-size: 10.5px;
+    color: var(--muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 104px;
+    padding: 2px 7px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.055);
+    border: 1px solid rgba(255, 255, 255, 0.06);
+  }
+
+  .badge-idle {
+    font-size: 10px;
+    font-weight: 600;
+    color: rgba(255, 255, 255, 0.9);
+    white-space: nowrap;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: var(--theme);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+    letter-spacing: 0.4px;
+  }
+
+  .queue-empty {
+    padding: 20px 14px 22px;
+    text-align: center;
+    border-style: dashed;
+    border-color: rgba(255, 255, 255, 0.14);
+    background: linear-gradient(160deg, rgba(20, 22, 32, 0.62), rgba(12, 14, 21, 0.56));
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 5px;
+  }
+
+  .empty-icon {
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 16px;
+    color: var(--theme);
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    margin-bottom: 3px;
+  }
+
+  .empty-title {
+    font-size: 12.5px;
+    font-weight: 600;
+    color: rgba(240, 243, 251, 0.82);
+    letter-spacing: 0.4px;
+  }
+
+  .empty-sub {
+    font-size: 11px;
+    color: var(--faint);
+    letter-spacing: 0.2px;
+  }
+
+  /* ---------- 通知气泡 ---------- */
+  .notice-layer {
+    position: fixed;
+    left: 14px;
+    right: 14px;
+    bottom: 14px;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 8px;
+    pointer-events: none;
+    z-index: 50;
+  }
+
+  .notice {
+    --notice-color: #4c9aff;
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    width: fit-content;
+    max-width: 100%;
+    min-width: 150px;
+    padding: 9px 12px 9px 10px;
+    border-radius: 12px;
+    background: rgba(14, 16, 24, 0.94);
+    border: 1px solid rgba(255, 255, 255, 0.09);
+    border-left: 3px solid var(--notice-color);
+    box-shadow: 0 10px 26px rgba(0, 0, 0, 0.46), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+    color: #f4f6fc;
+    font-size: 12px;
+    line-height: 1.45;
+    word-break: break-word;
+    overflow-wrap: anywhere;
+    animation: notice-in 0.28s cubic-bezier(0.2, 0.9, 0.3, 1.15) both;
+    -webkit-backdrop-filter: blur(12px);
+    backdrop-filter: blur(12px);
+  }
+
+  .notice[data-level="info"] {
+    --notice-color: #4c9aff;
+  }
+
+  .notice[data-level="success"] {
+    --notice-color: #2bd576;
+  }
+
+  .notice[data-level="warn"] {
+    --notice-color: #f5a623;
+  }
+
+  .notice[data-level="error"] {
+    --notice-color: #ff5a5f;
+  }
+
+  .notice-dot {
+    flex: 0 0 auto;
+    width: 7px;
+    height: 7px;
+    margin-top: 5px;
+    border-radius: 50%;
+    background: var(--notice-color);
+    box-shadow: 0 0 8px var(--notice-color);
+  }
+
+  .notice-text {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .notice.hide {
+    animation: notice-out 0.36s ease forwards;
+  }
+
+  @keyframes notice-in {
+    from {
+      opacity: 0;
+      transform: translateY(10px) scale(0.97);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
+  }
+
+  @keyframes notice-out {
+    from {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
+    to {
+      opacity: 0;
+      transform: translateY(-6px) scale(0.97);
+    }
+  }
+
+  @keyframes pulse {
+    0%, 100% {
+      opacity: 1;
+      transform: scale(1);
+    }
+    50% {
+      opacity: 0.55;
+      transform: scale(0.86);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    * {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+</style>
+</head>
+<body>
+<div class="app" id="app">
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true">♪</span>
+      <span class="brand-title" id="titleText">弹幕点歌台</span>
+    </div>
+    <div class="conn-badge" id="connBadge" data-state="off" title="叠加层服务连接状态">
+      <span class="conn-dot" aria-hidden="true"></span>
+      <span class="conn-text" id="connText">连接中</span>
+    </div>
+  </header>
+
+  <section class="glass now-card" id="nowCard">
+    <div class="cover-wrap">
+      <img class="cover-img" id="coverImg" alt="" referrerpolicy="no-referrer">
+      <div class="cover-fallback" id="coverFallback" aria-hidden="true">♪</div>
+    </div>
+    <div class="now-info">
+      <div class="now-eyebrow">正在播放</div>
+      <div class="song-name" id="songName">暂无播放</div>
+      <div class="song-artist" id="songArtist">等待点歌</div>
+      <div class="now-meta">
+        <span class="chip chip-requester" id="requesterChip">等待点歌</span>
+        <span class="play-state" id="playState" data-state="idle">
+          <span class="play-dot" aria-hidden="true"></span>
+          <span id="playStateText">空闲</span>
+        </span>
+      </div>
+    </div>
+    <div class="progress-row">
+      <div class="progress-track">
+        <div class="progress-fill" id="progressFill"></div>
+      </div>
+      <div class="time-row">
+        <span class="time-now" id="timeNow">00:00</span>
+        <span class="time-total" id="timeTotal">00:00</span>
+      </div>
+    </div>
+  </section>
+
+  <section class="lyric-bar" id="lyricBar" hidden>
+    <span class="lyric-icon" aria-hidden="true">♪</span>
+    <span class="lyric-text" id="lyricText"></span>
+  </section>
+
+  <section class="queue-section">
+    <div class="section-head">
+      <div class="section-title-wrap">
+        <span class="section-accent" aria-hidden="true"></span>
+        <span class="section-title">点歌队列</span>
+      </div>
+      <span class="queue-count" id="queueCount">0</span>
+    </div>
+    <div class="queue-list glass" id="queueList" hidden></div>
+    <div class="queue-empty glass" id="queueEmpty">
+      <div class="empty-icon" aria-hidden="true">♫</div>
+      <div class="empty-title">队列空空的</div>
+      <div class="empty-sub">发送「点歌 + 歌名」即可点歌</div>
+    </div>
+  </section>
+
+  <div class="notice-layer" id="noticeLayer" aria-live="polite"></div>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  var DEFAULT_TITLE = "弹幕点歌台";
+  var DEFAULT_THEME = "#ec4141";
+  var DEFAULT_MAX_ITEMS = 8;
+  var NOTICE_TTL = 6000;
+  var NOTICE_MAX = 4;
+  var NOTICE_LEVELS = { info: true, success: true, warn: true, error: true };
+
+  var els = {
+    title: document.getElementById("titleText"),
+    connBadge: document.getElementById("connBadge"),
+    connText: document.getElementById("connText"),
+    coverImg: document.getElementById("coverImg"),
+    coverFallback: document.getElementById("coverFallback"),
+    songName: document.getElementById("songName"),
+    songArtist: document.getElementById("songArtist"),
+    requesterChip: document.getElementById("requesterChip"),
+    playState: document.getElementById("playState"),
+    playStateText: document.getElementById("playStateText"),
+    progressFill: document.getElementById("progressFill"),
+    timeNow: document.getElementById("timeNow"),
+    timeTotal: document.getElementById("timeTotal"),
+    lyricBar: document.getElementById("lyricBar"),
+    lyricText: document.getElementById("lyricText"),
+    queueCount: document.getElementById("queueCount"),
+    queueList: document.getElementById("queueList"),
+    queueEmpty: document.getElementById("queueEmpty"),
+    noticeLayer: document.getElementById("noticeLayer")
+  };
+
+  var sseOpen = false;
+  var pollOk = false;
+  var eventSource = null;
+  var reconnectTimer = null;
+
+  var currentCoverUrl = null;
+  var currentCoverFailed = false;
+
+  var progress = {
+    playing: false,
+    paused: false,
+    position: 0,
+    duration: 0,
+    anchorAt: 0
+  };
+
+  var noticeKeys = {};
+  var noticeOrder = [];
+
+  function toText(value) {
+    if (value === null || value === undefined) {
+      return "";
+    }
+    return String(value);
+  }
+
+  function toNumber(value) {
+    var num = Number(value);
+    if (!isFinite(num) || num < 0) {
+      return 0;
+    }
+    return num;
+  }
+
+  function formatTime(seconds) {
+    var total = Math.floor(toNumber(seconds));
+    var minutes = Math.floor(total / 60);
+    var secs = total % 60;
+    return String(minutes).padStart(2, "0") + ":" + String(secs).padStart(2, "0");
+  }
+
+  function setText(node, value) {
+    node.textContent = toText(value);
+  }
+
+  function setConnection() {
+    var online = sseOpen || pollOk;
+    els.connBadge.setAttribute("data-state", online ? "on" : "off");
+    if (sseOpen) {
+      setText(els.connText, "已连接");
+    } else if (pollOk) {
+      setText(els.connText, "轮询连接");
+    } else {
+      setText(els.connText, "未连接");
+    }
+  }
+
+  function applyTheme(color) {
+    var value = toText(color).trim();
+    var valid = /^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$/.test(value);
+    document.documentElement.style.setProperty("--theme", valid ? value : DEFAULT_THEME);
+  }
+
+  function normalizeEntry(raw) {
+    if (!raw || typeof raw !== "object") {
+      return null;
+    }
+    var song = (raw.song && typeof raw.song === "object") ? raw.song : raw;
+    var uid = raw.uid !== undefined && raw.uid !== null
+      ? toText(raw.uid)
+      : (song.uid !== undefined && song.uid !== null ? toText(song.uid) : "");
+    var isIdle;
+    if (typeof raw.is_idle === "boolean") {
+      isIdle = raw.is_idle;
+    } else if (typeof song.is_idle === "boolean") {
+      isIdle = song.is_idle;
+    } else {
+      isIdle = uid === "0";
+    }
+    return {
+      name: toText(song.name !== undefined ? song.name : raw.name),
+      artist: toText(song.artist !== undefined ? song.artist : raw.artist),
+      cover: toText(song.cover_url !== undefined ? song.cover_url : raw.cover_url),
+      duration: toNumber(song.duration !== undefined ? song.duration : raw.duration),
+      uname: toText(raw.uname !== undefined ? raw.uname : (song.uname !== undefined ? song.uname : raw.user)),
+      isIdle: isIdle
+    };
+  }
+
+  function updateCover(url) {
+    if (url === currentCoverUrl) {
+      return;
+    }
+    currentCoverUrl = url;
+    currentCoverFailed = false;
+    if (!url) {
+      els.coverImg.removeAttribute("src");
+      els.coverImg.style.display = "none";
+      els.coverFallback.style.display = "flex";
+      return;
+    }
+    els.coverImg.style.display = "none";
+    els.coverFallback.style.display = "flex";
+    els.coverImg.src = url;
+  }
+
+  els.coverImg.addEventListener("load", function () {
+    if (currentCoverFailed || !currentCoverUrl) {
+      return;
+    }
+    els.coverImg.style.display = "block";
+    els.coverFallback.style.display = "none";
+  });
+
+  els.coverImg.addEventListener("error", function () {
+    currentCoverFailed = true;
+    els.coverImg.style.display = "none";
+    els.coverFallback.style.display = "flex";
+  });
+
+  function renderProgress() {
+    var duration = progress.duration;
+    var position = progress.position;
+    if (progress.playing && !progress.paused) {
+      position += (performance.now() - progress.anchorAt) / 1000;
+    }
+    if (position < 0) {
+      position = 0;
+    }
+    if (duration > 0 && position > duration) {
+      position = duration;
+    }
+    var percent = duration > 0 ? Math.min(100, (position / duration) * 100) : 0;
+    els.progressFill.style.width = percent.toFixed(2) + "%";
+    setText(els.timeNow, formatTime(position));
+    setText(els.timeTotal, formatTime(duration));
+  }
+
+  function renderNowPlaying(state) {
+    var rawCurrent = state.current;
+    var entry = normalizeEntry(rawCurrent);
+    var hasCurrent = !!(entry && (entry.name || entry.artist));
+
+    if (hasCurrent) {
+      setText(els.songName, entry.name || "未知歌曲");
+      els.songName.title = entry.name;
+      setText(els.songArtist, entry.artist || "未知歌手");
+      els.songArtist.title = entry.artist;
+      updateCover(entry.cover);
+
+      if (entry.isIdle) {
+        setText(els.requesterChip, "空闲歌单");
+        els.requesterChip.classList.add("is-idle");
+      } else {
+        setText(els.requesterChip, entry.uname ? ("点歌人 · " + entry.uname) : "点歌人 · 未知");
+        els.requesterChip.classList.remove("is-idle");
+      }
+      els.requesterChip.title = els.requesterChip.textContent;
+    } else {
+      setText(els.songName, "暂无播放");
+      els.songName.title = "";
+      setText(els.songArtist, "等待点歌");
+      els.songArtist.title = "";
+      updateCover("");
+      setText(els.requesterChip, "等待点歌");
+      els.requesterChip.classList.remove("is-idle");
+      els.requesterChip.title = "";
+    }
+
+    var playing = !!state.playing && hasCurrent;
+    var paused = !!state.paused && playing;
+    if (playing && !paused) {
+      els.playState.setAttribute("data-state", "playing");
+      setText(els.playStateText, "播放中");
+    } else if (playing && paused) {
+      els.playState.setAttribute("data-state", "paused");
+      setText(els.playStateText, "已暂停");
+    } else {
+      els.playState.setAttribute("data-state", "idle");
+      setText(els.playStateText, "空闲");
+    }
+
+    var duration = toNumber(state.duration_sec);
+    if (duration <= 0 && entry) {
+      duration = entry.duration;
+    }
+    progress.playing = playing;
+    progress.paused = paused;
+    progress.position = playing ? toNumber(state.position_sec) : 0;
+    progress.duration = duration;
+    progress.anchorAt = performance.now();
+    renderProgress();
+  }
+
+  function renderLyric(state) {
+    var line = toText(state.lyric_line).trim();
+    if (line) {
+      setText(els.lyricText, line);
+      els.lyricText.title = line;
+      els.lyricBar.hidden = false;
+    } else {
+      setText(els.lyricText, "");
+      els.lyricText.title = "";
+      els.lyricBar.hidden = true;
+    }
+  }
+
+  function buildQueueRow(item, index) {
+    var entry = normalizeEntry(item) || { name: "", artist: "", uname: "", isIdle: false };
+    var row = document.createElement("div");
+    row.className = "queue-row";
+
+    var idx = document.createElement("div");
+    idx.className = "queue-index";
+    setText(idx, String(index + 1));
+    row.appendChild(idx);
+
+    var main = document.createElement("div");
+    main.className = "queue-main";
+
+    var name = document.createElement("div");
+    name.className = "queue-name";
+    setText(name, entry.name || "未知歌曲");
+    name.title = entry.name || "未知歌曲";
+    main.appendChild(name);
+
+    var artist = document.createElement("div");
+    artist.className = "queue-artist";
+    setText(artist, entry.artist || "未知歌手");
+    artist.title = entry.artist || "未知歌手";
+    main.appendChild(artist);
+
+    row.appendChild(main);
+
+    var side = document.createElement("div");
+    side.className = "queue-side";
+    if (entry.isIdle) {
+      var badge = document.createElement("span");
+      badge.className = "badge-idle";
+      setText(badge, "歌单");
+      side.appendChild(badge);
+    } else {
+      var user = document.createElement("span");
+      user.className = "queue-user";
+      var uname = entry.uname || "匿名";
+      setText(user, uname);
+      user.title = uname;
+      side.appendChild(user);
+    }
+    row.appendChild(side);
+    return row;
+  }
+
+  function renderQueue(state) {
+    var settings = (state.settings && typeof state.settings === "object") ? state.settings : {};
+    var maxItems = Math.floor(toNumber(settings.max_items));
+    if (maxItems <= 0) {
+      maxItems = DEFAULT_MAX_ITEMS;
+    }
+    maxItems = Math.min(maxItems, 50);
+
+    var list = Array.isArray(state.queue) ? state.queue : [];
+    setText(els.queueCount, String(list.length));
+
+    if (!list.length) {
+      els.queueList.replaceChildren();
+      els.queueList.hidden = true;
+      els.queueEmpty.hidden = false;
+      return;
+    }
+
+    var fragment = document.createDocumentFragment();
+    var count = Math.min(list.length, maxItems);
+    for (var i = 0; i < count; i += 1) {
+      fragment.appendChild(buildQueueRow(list[i], i));
+    }
+    els.queueList.replaceChildren(fragment);
+    els.queueList.hidden = false;
+    els.queueEmpty.hidden = true;
+  }
+
+  function applyState(state) {
+    if (!state || typeof state !== "object") {
+      return;
+    }
+    var settings = (state.settings && typeof state.settings === "object") ? state.settings : {};
+    var title = toText(settings.title).trim() || DEFAULT_TITLE;
+    setText(els.title, title);
+    document.title = title;
+    applyTheme(settings.theme_color || DEFAULT_THEME);
+
+    renderNowPlaying(state);
+    renderLyric(state);
+    renderQueue(state);
+  }
+
+  function pruneNoticeKeys(now) {
+    while (noticeOrder.length > 80) {
+      var oldest = noticeOrder.shift();
+      if (oldest && noticeKeys[oldest] !== undefined && now - noticeKeys[oldest] > 4000) {
+        delete noticeKeys[oldest];
+      }
+    }
+  }
+
+  function showNotice(text, level, ts) {
+    var message = toText(text).trim();
+    if (!message) {
+      return;
+    }
+    var lvl = NOTICE_LEVELS[toText(level).toLowerCase()] ? toText(level).toLowerCase() : "info";
+    var now = Date.now();
+    var key = toText(ts) ? (toText(ts) + "|" + lvl + "|" + message) : (lvl + "|" + message);
+    if (noticeKeys[key] !== undefined && now - noticeKeys[key] < 4000) {
+      return;
+    }
+    noticeKeys[key] = now;
+    noticeOrder.push(key);
+    pruneNoticeKeys(now);
+
+    while (els.noticeLayer.children.length >= NOTICE_MAX) {
+      els.noticeLayer.removeChild(els.noticeLayer.firstElementChild);
+    }
+
+    var bubble = document.createElement("div");
+    bubble.className = "notice";
+    bubble.setAttribute("data-level", lvl);
+
+    var dot = document.createElement("span");
+    dot.className = "notice-dot";
+    dot.setAttribute("aria-hidden", "true");
+    bubble.appendChild(dot);
+
+    var label = document.createElement("span");
+    label.className = "notice-text";
+    setText(label, message);
+    bubble.appendChild(label);
+
+    els.noticeLayer.appendChild(bubble);
+
+    window.setTimeout(function () {
+      bubble.classList.add("hide");
+      window.setTimeout(function () {
+        if (bubble.parentNode === els.noticeLayer) {
+          els.noticeLayer.removeChild(bubble);
+        }
+      }, 380);
+    }, NOTICE_TTL);
+  }
+
+  function handleMessage(msg) {
+    if (!msg || typeof msg !== "object") {
+      return;
+    }
+    if (msg.type === "notice") {
+      showNotice(msg.text, msg.level, msg.ts);
+      return;
+    }
+    if (msg.type === "state" || msg.current !== undefined || msg.queue !== undefined || msg.playing !== undefined) {
+      applyState(msg);
+    }
+  }
+
+  function scheduleReconnect() {
+    if (reconnectTimer !== null) {
+      return;
+    }
+    reconnectTimer = window.setTimeout(function () {
+      reconnectTimer = null;
+      connectEvents();
+    }, 1500);
+  }
+
+  function connectEvents() {
+    if (typeof window.EventSource !== "function") {
+      sseOpen = false;
+      setConnection();
+      return;
+    }
+    if (eventSource) {
+      try {
+        eventSource.close();
+      } catch (err) {
+        /* ignore */
+      }
+      eventSource = null;
+    }
+    var source;
+    try {
+      source = new EventSource("/events");
+    } catch (err) {
+      sseOpen = false;
+      setConnection();
+      scheduleReconnect();
+      return;
+    }
+    eventSource = source;
+    source.onopen = function () {
+      if (eventSource !== source) {
+        return;
+      }
+      sseOpen = true;
+      setConnection();
+    };
+    source.onmessage = function (event) {
+      if (eventSource !== source) {
+        return;
+      }
+      sseOpen = true;
+      setConnection();
+      var data;
+      try {
+        data = JSON.parse(event.data);
+      } catch (err) {
+        return;
+      }
+      handleMessage(data);
+    };
+    source.onerror = function () {
+      if (eventSource !== source) {
+        return;
+      }
+      sseOpen = false;
+      setConnection();
+      if (source.readyState === 2) {
+        try {
+          source.close();
+        } catch (err) {
+          /* ignore */
+        }
+        eventSource = null;
+        scheduleReconnect();
+      }
+    };
+  }
+
+  function pollState() {
+    if (typeof window.fetch !== "function") {
+      return;
+    }
+    window.fetch("/api/state", { cache: "no-store" })
+      .then(function (resp) {
+        if (!resp.ok) {
+          throw new Error("bad status");
+        }
+        return resp.json();
+      })
+      .then(function (data) {
+        pollOk = true;
+        setConnection();
+        if (data && data.type === "state") {
+          applyState(data);
+        } else if (data && typeof data === "object" && data.type !== "notice") {
+          applyState(data);
+        }
+      })
+      .catch(function () {
+        pollOk = false;
+        setConnection();
+      });
+  }
+
+  window.setInterval(renderProgress, 250);
+  window.setInterval(pollState, 2000);
+  setConnection();
+  pollState();
+  connectEvents();
+})();
+</script>
+</body>
+</html>
