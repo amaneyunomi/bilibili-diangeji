@@ -47,7 +47,8 @@ jobs:
           python -m pip install -r requirements.txt pyinstaller pytest
 
       - name: 运行单元测试
-        run: python -m pytest tests/ -q
+        # 云端 Windows 虚拟机无声卡设备，真实播放本地音频会立即触发媒体错误，故跳过唯一依赖声卡播放的测试
+        run: python -m pytest tests/ -q --deselect tests/test_player_switch_regression.py::test_play_url_does_not_emit_premature_finished
 
       - name: 构建便携版与文件夹版 EXE
         run: |
