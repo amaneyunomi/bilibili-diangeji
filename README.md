@@ -100,6 +100,14 @@ python -m PyInstaller --noconfirm --clean BiliOrderSong-OneFile.spec
 python -m PyInstaller --noconfirm --clean BiliOrderSong.spec
 ```
 
+### GitHub Actions 自动构建
+
+仓库已配置 `.github/workflows/build.yml`：
+
+- 每次推送到 `main` 分支或提交 Pull Request 时自动触发：运行全部单元测试 → 打包便携版与文件夹版 EXE → 运行 `--offscreen-test` 自检 → 将 `BiliOrderSong-Portable.exe`、`BiliOrderSong-win64.zip` 和 `legacy-updater.zip` 上传为 Actions Artifacts（保留 14 天）。
+- 推送以 `v` 开头的标签（如 `v1.0.2`）时，除构建外还会自动在对应 Release 中上传上述三个附件（同名覆盖），方便直接作为自动更新的下载源。
+- 也可在 GitHub 网页的「Actions → 自动构建 → Run workflow」手动触发构建。
+
 ## 数据目录
 
 - 源码运行：保存在项目根目录 `data/`。
