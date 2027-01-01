@@ -44,6 +44,7 @@ class AppConfig:
     command_pause: str = "暂停"
     command_resume: str = "播放"
     idle_playlist_id: str = ""
+    idle_play_random: bool = False
     play_quality: str = "standard"
     netease_scrobble: bool = False
     auto_check_update: bool = True

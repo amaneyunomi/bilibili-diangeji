@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import re
 import os
+import random
 import threading
 import time
 from pathlib import Path
@@ -94,6 +95,8 @@ class OrderSongService(QObject):
         self._current_item: OrderItem | None = None
         self._idle_tracks: list[SongInfo] = []
         self._idle_index = 0
+        self._idle_shuffle_pool: list[int] = []
+        self._idle_last_song_id: str = ""
         self._lyric_lines: list[tuple[float, str]] = []
         self.lyric_line = ""
         self._consecutive_failures = 0
@@ -1019,9 +1022,31 @@ class OrderSongService(QObject):
     def _next_idle_item(self) -> OrderItem | None:
         if not self._idle_tracks:
             return None
-        song = self._idle_tracks[self._idle_index % len(self._idle_tracks)]
-        self._idle_index = (self._idle_index + 1) % len(self._idle_tracks)
+        if bool(getattr(self.config, "idle_play_random", False)):
+            song = self._pick_random_idle_song()
+        else:
+            song = self._idle_tracks[self._idle_index % len(self._idle_tracks)]
+            self._idle_index = (self._idle_index + 1) % len(self._idle_tracks)
         return OrderItem(song=song, uid="0", uname="空闲歌单")
+
+    def _pick_random_idle_song(self) -> SongInfo:
+        total = len(self._idle_tracks)
+        valid_pool = [idx for idx in self._idle_shuffle_pool if 0 <= idx < total]
+        self._idle_shuffle_pool = valid_pool
+        if not self._idle_shuffle_pool:
+            self._idle_shuffle_pool = list(range(total))
+            random.shuffle(self._idle_shuffle_pool)
+            if total > 1 and str(self._idle_tracks[self._idle_shuffle_pool[-1]].sid) == self._idle_last_song_id:
+                swap_pos = random.randint(0, total - 2)
+                self._idle_shuffle_pool[-1], self._idle_shuffle_pool[swap_pos] = (
+                    self._idle_shuffle_pool[swap_pos],
+                    self._idle_shuffle_pool[-1],
+                )
+        idx = self._idle_shuffle_pool.pop()
+        self._idle_index = idx
+        song = self._idle_tracks[idx]
+        self._idle_last_song_id = str(song.sid)
+        return song
 
     def refresh_idle_playlist(self) -> None:
         self._load_idle_playlist_async()
@@ -1030,6 +1055,9 @@ class OrderSongService(QObject):
         playlist_id = str(self.config.idle_playlist_id or "").strip()
         if not playlist_id:
             self._idle_tracks = []
+            self._idle_shuffle_pool = []
+            self._idle_index = 0
+            self._idle_last_song_id = ""
             return
 
         def worker() -> None:
@@ -1037,12 +1065,23 @@ class OrderSongService(QObject):
                 tracks = self.netease.get_playlist_tracks(playlist_id, limit=200)
                 self._idle_tracks = list(tracks or [])
                 self._idle_index = 0
-                self._log(f"空闲歌单加载成功，共 {len(self._idle_tracks)} 首")
+                self._idle_shuffle_pool = []
+                self._idle_last_song_id = ""
+                mode_text = "随机播放" if bool(getattr(self.config, "idle_play_random", False)) else "顺序循环"
+                self._log(f"空闲歌单加载成功，共 {len(self._idle_tracks)} 首（{mode_text}）")
             except Exception as exc:
                 self._log(f"空闲歌单加载失败: {exc}")
             if self._current_item is None:
                 self._safe_signal(self._idleReadyInternal, )
         self._executor.submit(worker)
+
+    def reload_idle_if_idle_playing(self) -> None:
+        """切换随机/顺序播放模式时重置播放顺序，若当前未播放或正在播放空闲歌单则立即按新模式切换。"""
+        self._idle_shuffle_pool = []
+        self._idle_last_song_id = str(self._current_item.song.sid) if (self._current_item and self._current_item.is_idle) else ""
+        self._idle_index = 0
+        if self._current_item is None or self._current_item.is_idle:
+            self.skip_current()
 
     def _scrobble_enabled(self) -> bool:
         try:

@@ -77,6 +77,7 @@ class MusicSettingsPage(QWidget):
     loginRequested = Signal()
     logoutRequested = Signal()
     settingsSaved = Signal()
+    idleRandomChanged = Signal(bool)
 
     QUALITY_OPTIONS: tuple[tuple[str, str], ...] = (
         ("标准音质", "standard"),
@@ -164,6 +165,9 @@ class MusicSettingsPage(QWidget):
         idle_row_layout.addWidget(self.idle_input, 1)
         idle_row_layout.addWidget(self.idle_save_btn)
         form.addRow("空闲歌单", idle_row)
+        self.idle_random_checkbox = QCheckBox("空闲歌单随机播放")
+        self.idle_random_checkbox.setToolTip("开启后空闲歌单随机抽歌播放（一轮内不重复，播完一轮后重新洗牌），关闭则按歌单顺序循环")
+        form.addRow("播放模式", self.idle_random_checkbox)
         playback_layout.addLayout(form)
 
         self.idle_status_label = QLabel("")
@@ -181,6 +185,11 @@ class MusicSettingsPage(QWidget):
         self.idle_input.returnPressed.connect(self._on_save_idle_playlist)
         self.quality_combo.currentIndexChanged.connect(self._on_quality_changed)
         self.scrobble_checkbox.stateChanged.connect(self._on_scrobble_changed)
+        self.idle_random_checkbox.toggled.connect(self._on_idle_random_toggled)
+
+    def _on_idle_random_toggled(self, checked: bool) -> None:
+        self.store.update(idle_play_random=bool(checked))
+        self.idleRandomChanged.emit(bool(checked))
 
     def _on_scrobble_changed(self, _state: int) -> None:
         self.store.update(netease_scrobble=self.scrobble_checkbox.isChecked())
@@ -244,6 +253,9 @@ class MusicSettingsPage(QWidget):
         self.scrobble_checkbox.blockSignals(True)
         self.scrobble_checkbox.setChecked(bool(getattr(cfg, "netease_scrobble", False)))
         self.scrobble_checkbox.blockSignals(False)
+        self.idle_random_checkbox.blockSignals(True)
+        self.idle_random_checkbox.setChecked(bool(getattr(cfg, "idle_play_random", False)))
+        self.idle_random_checkbox.blockSignals(False)
 
     def set_account(self, user: dict | None) -> None:
         nickname = ""

@@ -431,6 +431,7 @@ class MainWindow(QMainWindow):
         self.music_page.loginRequested.connect(self.open_qr_login)
         self.music_page.logoutRequested.connect(self.logout_netease)
         self.music_page.settingsSaved.connect(self._on_music_settings_saved)
+        self.music_page.idleRandomChanged.connect(self._on_idle_random_changed)
         self.volume_slider.valueChanged.connect(self._on_volume_slider_changed)
 
         self.rules_page.connectRequested.connect(self.service.connect_danmaku)
@@ -798,6 +799,13 @@ class MainWindow(QMainWindow):
     def _on_music_settings_saved(self) -> None:
         self.service.refresh_idle_playlist()
         self.statusBar().showMessage("网易云设置已保存", 4000)
+
+    def _on_idle_random_changed(self, enabled: bool) -> None:
+        mode_text = "随机播放" if enabled else "顺序循环"
+        self.statusBar().showMessage(f"空闲歌单已切换为{mode_text}", 4000)
+        reload_fn = getattr(self.service, "reload_idle_if_idle_playing", None)
+        if callable(reload_fn):
+            reload_fn()
 
     def _on_rules_saved(self) -> None:
         self._reload_settings_pages()
