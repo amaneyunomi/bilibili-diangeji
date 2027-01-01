@@ -113,8 +113,9 @@ def _process(ms: int = 100) -> None:
 
 def test_window_pages_and_navigation(window):
     assert "点歌" in window.windowTitle()
-    assert window.stack.count() == 7
-    for i in range(7):
+    assert window.stack.count() == 4
+    assert window.nav_list.count() == 4
+    for i in range(4):
         window.nav_list.setCurrentRow(i)
         _process(20)
         assert window.stack.currentIndex() == i

@@ -713,7 +713,7 @@ QSpinBox::down-arrow, QDoubleSpinBox::down-arrow { image: none; border-left: 4px
 
 
 def make_card(title: str = "", subtitle: str = "") -> tuple[QGroupBox, QVBoxLayout]:
-    """创建一个带深色卡片样式的 QGroupBox 以及其内部垂直布局。"""
+    """创建一个带深色卡片样式的 QGroupBox 以及其内部垂直布局（副标题不再显示）。"""
     box = QGroupBox()
     box.setObjectName("card")
     if title:
@@ -722,14 +722,13 @@ def make_card(title: str = "", subtitle: str = "") -> tuple[QGroupBox, QVBoxLayo
         box.setProperty("plain", True)
 
     layout = QVBoxLayout(box)
-    layout.setContentsMargins(4, 4, 4, 4)
+    layout.setContentsMargins(8, 8, 8, 8)
     layout.setSpacing(10)
 
     if subtitle:
         subtitle_label = QLabel(subtitle)
         subtitle_label.setObjectName("subtitleLabel")
-        subtitle_label.setWordWrap(True)
-        subtitle_label.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        subtitle_label.setVisible(False)
         layout.addWidget(subtitle_label)
 
     return box, layout

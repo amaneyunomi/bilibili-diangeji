@@ -47,14 +47,6 @@ def _mark_danger(button: QPushButton) -> QPushButton:
     return button
 
 
-def _hint_label(text: str) -> QLabel:
-    label = QLabel(text)
-    label.setObjectName("hintLabel")
-    label.setWordWrap(True)
-    label.setTextInteractionFlags(Qt.TextSelectableByMouse)
-    return label
-
-
 def _make_table(headers: list[str]) -> QTableWidget:
     table = QTableWidget(0, len(headers))
     table.setHorizontalHeaderLabels(headers)
@@ -116,10 +108,7 @@ class MusicSettingsPage(QWidget):
         root.setSpacing(12)
 
         # 账号卡片
-        account_card, account_layout = make_card(
-            "网易云音乐账号",
-            "扫码请使用网易云音乐 App；VIP 与版权限制由当前登录账号的权限决定。",
-        )
+        account_card, account_layout = make_card("网易云音乐账号")
         self.login_status_label = QLabel(self.DEFAULT_LOGGED_OUT_TEXT)
         self.login_status_label.setObjectName("accountStatusLabel")
         self.login_status_label.setWordWrap(True)
@@ -129,6 +118,7 @@ class MusicSettingsPage(QWidget):
         account_buttons = QHBoxLayout()
         account_buttons.setSpacing(10)
         self.login_btn = _mark_primary(QPushButton("网易云扫码登录"))
+        self.login_btn.setToolTip("使用网易云音乐 App 扫码登录")
         self.logout_btn = QPushButton("退出登录")
         self.logout_btn.setEnabled(False)
         account_buttons.addWidget(self.login_btn)
@@ -136,12 +126,6 @@ class MusicSettingsPage(QWidget):
         account_buttons.addStretch(1)
         account_layout.addLayout(account_buttons)
 
-        account_layout.addWidget(
-            _hint_label(
-                "点击「网易云扫码登录」后使用网易云音乐 App 扫描二维码；"
-                "登录成功后会解锁账号对应的会员曲库与更高音质。"
-            )
-        )
         root.addWidget(account_card)
 
         # 播放与空闲歌单卡片
@@ -153,6 +137,7 @@ class MusicSettingsPage(QWidget):
         form.setLabelAlignment(Qt.AlignLeft | Qt.AlignVCenter)
 
         self.quality_combo = QComboBox()
+        self.quality_combo.setToolTip("实际可播放音质取决于当前账号权限")
         for text, value in self.QUALITY_OPTIONS:
             self.quality_combo.addItem(text, value)
         form.addRow("播放音质", self.quality_combo)
@@ -173,6 +158,7 @@ class MusicSettingsPage(QWidget):
         self.idle_input.setPlaceholderText(
             "歌单 ID 或链接，如 https://music.163.com/playlist?id=3778678"
         )
+        self.idle_input.setToolTip("无人点歌时自动循环播放；支持歌单链接或数字 ID")
         self.idle_input.setClearButtonEnabled(True)
         self.idle_save_btn = _mark_primary(QPushButton("保存并加载歌单"))
         idle_row_layout.addWidget(self.idle_input, 1)
@@ -185,12 +171,6 @@ class MusicSettingsPage(QWidget):
         self.idle_status_label.setWordWrap(True)
         playback_layout.addWidget(self.idle_status_label)
 
-        playback_layout.addWidget(
-            _hint_label(
-                "空闲歌单会在无人点歌时自动循环播放；当有人点歌时，点歌会自动插队优先播放。"
-                "可粘贴网易云歌单链接（自动提取 id= 后的数字）或直接输入纯数字歌单 ID。"
-            )
-        )
         root.addWidget(playback_card)
         root.addStretch(1)
 
@@ -335,10 +315,7 @@ class DanmakuRulesPage(QWidget):
         root.addWidget(scroll)
 
     def _build_bilibili_card(self) -> QGroupBox:
-        card, layout = make_card(
-            "B 站弹幕连接与扫码登录",
-            "默认使用 B 站扫码登录直连直播间弹幕，无需申请开放平台密钥；开放平台密钥仅作为备选。",
-        )
+        card, layout = make_card("B 站弹幕连接与扫码登录")
 
         mode_row = QHBoxLayout()
         mode_row.setSpacing(10)
@@ -362,6 +339,7 @@ class DanmakuRulesPage(QWidget):
         login_row = QHBoxLayout()
         login_row.setSpacing(8)
         self.bili_login_btn = _mark_primary(QPushButton("B站扫码登录"))
+        self.bili_login_btn.setToolTip("使用哔哩哔哩 App 扫码登录并连接直播间弹幕")
         self.bili_logout_btn = QPushButton("退出B站登录")
         self.bili_logout_btn.setEnabled(False)
         login_row.addWidget(self.bili_login_btn)
@@ -374,16 +352,10 @@ class DanmakuRulesPage(QWidget):
         room_row.addWidget(QLabel("直播间房间号"))
         self.room_id_edit = QLineEdit()
         self.room_id_edit.setPlaceholderText("直播间房间号或短号；留空则扫码后自动连自己的直播间")
+        self.room_id_edit.setToolTip("留空则自动连接当前登录账号的直播间")
         self.room_id_edit.setClearButtonEnabled(True)
         room_row.addWidget(self.room_id_edit, 1)
         web_layout.addLayout(room_row)
-        web_layout.addWidget(
-            _hint_label(
-                "使用哔哩哔哩手机 App 扫码登录后，本程序即可接收直播间弹幕（参考 PiliPlus 扫码方案）。"
-                "推荐主播本人扫码：留空房间号时会自动获取你自己的直播间，且主播本人拥有管理员权限。"
-                "连接别人的直播间时，在上方填入对方直播间房间号即可。"
-            )
-        )
         layout.addWidget(self.web_box)
 
         self.open_box = QGroupBox("B 站开放平台密钥（备选）")
@@ -436,18 +408,12 @@ class DanmakuRulesPage(QWidget):
         button_row = QHBoxLayout()
         button_row.setSpacing(8)
         self.open_manage_btn = QPushButton("打开密钥管理网页")
+        self.open_manage_btn.setToolTip("前往 B 站直播创作者服务中心管理项目密钥")
         button_row.addStretch(1)
         button_row.addWidget(self.open_manage_btn)
         grid.addLayout(button_row, 3, 0, 1, 4)
 
         open_outer.addLayout(grid)
-        open_outer.addWidget(
-            _hint_label(
-                "备选方式：前往 B 站直播创作者服务中心（https://open-live.bilibili.com/open-manage）"
-                "创建并获取项目密钥；直播间身份码请在开播设置页复制。应用 ID 默认 1711708120386。"
-                "注意：开放平台模式下管理员请填写下方管理员 UID。"
-            )
-        )
         layout.addWidget(self.open_box)
 
         common_grid = QGridLayout()
@@ -514,14 +480,6 @@ class DanmakuRulesPage(QWidget):
         grid.addWidget(QLabel("超时限播秒数"), 1, 2)
         grid.addWidget(self.over_limit_spin, 1, 3)
 
-        duration_hint = _hint_label("歌曲时长超过该秒数则无法点歌，0 表示不限。")
-        skip_hint = _hint_label(
-            "允许播放到该秒数后强制切下一首（限播），0 表示不限制；"
-            "若需超时长限播请同时将上面时长上限设为 0。"
-        )
-        grid.addWidget(duration_hint, 2, 0, 1, 2)
-        grid.addWidget(skip_hint, 2, 2, 1, 2)
-
         layout.addLayout(grid)
         return card
 
@@ -564,16 +522,6 @@ class DanmakuRulesPage(QWidget):
         save_row.addStretch(1)
         grid.addLayout(save_row, 2, 2, 1, 2)
 
-        grid.addWidget(
-            _hint_label(
-                "权限规则：观众只能切自己点的歌（空闲歌单播放时大家可切下一首），"
-                "管理员可切任何歌曲；暂停/继续权限同理。"
-            ),
-            3,
-            0,
-            1,
-            4,
-        )
         layout.addLayout(grid)
         return card
 
@@ -791,9 +739,7 @@ class BlacklistHistoryPage(QWidget):
         user_black_layout.addLayout(u_row)
 
         # ---- 历史点歌用户 ----
-        history_user_card, history_user_layout = make_card(
-            "历史点歌用户", "选中一行后点击按钮即可加入用户黑名单。"
-        )
+        history_user_card, history_user_layout = make_card("历史点歌用户")
         self.history_user_table = _make_table(self.history_user_cols)
         self._configure_header(
             self.history_user_table,
@@ -833,9 +779,7 @@ class BlacklistHistoryPage(QWidget):
         song_black_layout.addLayout(s_row)
 
         # ---- 历史点歌歌曲 ----
-        history_song_card, history_song_layout = make_card(
-            "历史点歌歌曲", "选中一行后点击按钮即可加入歌曲黑名单。"
-        )
+        history_song_card, history_song_layout = make_card("历史点歌歌曲")
         self.history_song_table = _make_table(self.history_song_cols)
         self._configure_header(
             self.history_song_table,
@@ -1180,16 +1124,6 @@ class ObsOverlayPage(QWidget):
         self.save_status_label.setWordWrap(True)
         layout.addWidget(self.save_status_label)
 
-        instructions = _hint_label(
-            "OBS 使用说明：\n"
-            "1. 在 OBS 的「来源」面板点击「+」→「浏览器」，新建浏览器源。\n"
-            "2. 将上方叠加层地址粘贴到「URL」，推荐宽度 440、高度 860。\n"
-            "3. 叠加层页面默认透明背景，无需额外勾选透明；若显示黑底，请检查是否覆盖了页面背景。\n"
-            "4. 歌声默认由桌面端播放，请在 OBS / 直播姬中添加「桌面音频」或「扬声器音频」采集，"
-            "浏览器源只负责显示当前歌曲与等待队列。\n"
-            "5. 修改启用状态、端口或最大显示条数后，点击「应用并重启服务」生效。"
-        )
-        layout.addWidget(instructions)
         root.addWidget(card)
         root.addStretch(1)
 

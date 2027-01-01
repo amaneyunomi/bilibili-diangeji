@@ -24,6 +24,7 @@ from PySide6.QtWidgets import (
     QPushButton,
     QSplitter,
     QStackedWidget,
+    QTabWidget,
     QTableWidget,
     QTableWidgetItem,
     QVBoxLayout,
@@ -133,22 +134,6 @@ class MainWindow(QMainWindow):
 
         top_layout.addStretch(1)
 
-        self.obs_url_top_edit = QLineEdit()
-        self.obs_url_top_edit.setReadOnly(True)
-        self.obs_url_top_edit.setMinimumWidth(250)
-        self.obs_url_top_edit.setPlaceholderText("OBS 叠加层地址")
-        self.obs_url_top_edit.setToolTip("复制此地址到 OBS 浏览器源 (Browser Source)")
-        top_layout.addWidget(self.obs_url_top_edit)
-
-        copy_btn = QPushButton("复制 OBS 地址")
-        copy_btn.setObjectName("primaryButton")
-        copy_btn.clicked.connect(self.copy_obs_url)
-        top_layout.addWidget(copy_btn)
-
-        preview_btn = QPushButton("预览")
-        preview_btn.clicked.connect(self.open_overlay_in_browser)
-        top_layout.addWidget(preview_btn)
-
         root_layout.addWidget(self.topbar)
 
         # 主体：左侧导航 + 右侧页面栈
@@ -159,16 +144,8 @@ class MainWindow(QMainWindow):
         self.nav_list.setObjectName("navList")
         self.nav_list.setFixedWidth(176)
         self.nav_items: list[QListWidgetItem] = []
-        for icon, text in [
-            ("1", "正在播放与队列"),
-            ("2", "弹幕与运行日志"),
-            ("3", "网易云音乐"),
-            ("4", "弹幕与点歌设置"),
-            ("5", "黑名单与历史"),
-            ("6", "OBS 叠加层"),
-            ("7", "关于软件"),
-        ]:
-            item = QListWidgetItem(f"{icon}   {text}")
+        for text in ["点歌台", "设置", "弹幕日志", "关于软件"]:
+            item = QListWidgetItem(text)
             self.nav_list.addItem(item)
             self.nav_items.append(item)
         self.nav_list.setCurrentRow(0)
@@ -179,15 +156,11 @@ class MainWindow(QMainWindow):
         body_splitter.setStretchFactor(1, 1)
         root_layout.addWidget(body_splitter, 1)
 
-        # 1. 正在播放与队列页
+        # 0. 点歌台
         self.playback_page = self._build_playback_page()
         self.stack.addWidget(self.playback_page)
 
-        # 2. 弹幕与日志页
-        self.logs_page = self._build_logs_page()
-        self.stack.addWidget(self.logs_page)
-
-        # 3-6. 子页面（由 pages.py 提供）
+        # 1. 设置（聚合 弹幕与规则 / 网易云音乐 / OBS 叠加层 / 黑名单与历史）
         from app.gui.pages import (
             BlacklistHistoryPage,
             DanmakuRulesPage,
@@ -196,24 +169,34 @@ class MainWindow(QMainWindow):
         )
 
         self.music_page = MusicSettingsPage(self.store, self.service.netease, self)
-        self.stack.addWidget(self.music_page)
-
         self.rules_page = DanmakuRulesPage(self.store, self)
-        self.stack.addWidget(self.rules_page)
-
         self.blacklist_page = BlacklistHistoryPage(self.service, self)
-        self.stack.addWidget(self.blacklist_page)
-
         self.obs_page = ObsOverlayPage(self.service, self.service.obs_overlay_url, self)
-        self.stack.addWidget(self.obs_page)
 
+        self.settings_page = QWidget()
+        settings_layout = QVBoxLayout(self.settings_page)
+        settings_layout.setContentsMargins(0, 0, 0, 0)
+        self.settings_tabs = QTabWidget()
+        self.settings_tabs.setDocumentMode(True)
+        self.settings_tabs.addTab(self.rules_page, "弹幕与规则")
+        self.settings_tabs.addTab(self.music_page, "网易云音乐")
+        self.settings_tabs.addTab(self.obs_page, "OBS 叠加层")
+        self.settings_tabs.addTab(self.blacklist_page, "黑名单与历史")
+        settings_layout.addWidget(self.settings_tabs)
+        self.stack.addWidget(self.settings_page)
+
+        # 2. 弹幕与日志
+        self.logs_page = self._build_logs_page()
+        self.stack.addWidget(self.logs_page)
+
+        # 3. 关于软件
         from app.gui.about_page import AboutPage
 
         self.about_page = AboutPage(self.store, self.service, self)
         self.about_page.updateStarted.connect(self.service.stop)
         self.stack.addWidget(self.about_page)
 
-        self.statusBar().showMessage("就绪：在「弹幕与点歌设置」扫码登录 B 站，在「网易云音乐」扫码登录网易云即可开始点歌")
+        self.statusBar().showMessage("就绪")
 
     def _build_playback_page(self) -> QWidget:
         page = QWidget()
@@ -323,13 +306,14 @@ class MainWindow(QMainWindow):
         left_col.addWidget(manual_box)
 
         # 弹幕测试卡片
-        test_box = QGroupBox("模拟弹幕指令测试（无需连接直播间即可试玩）")
+        test_box = QGroupBox("模拟弹幕测试")
         t_layout = QVBoxLayout(test_box)
         t_row = QHBoxLayout()
         self.test_name_edit = QLineEdit("测试观众")
         self.test_name_edit.setMaximumWidth(110)
         self.test_msg_edit = QLineEdit("点歌 晴天 周杰伦")
         self.test_msg_edit.setPlaceholderText("例如：点歌起风了 / 点播 BV17x411w7KC / 切歌 / 暂停")
+        self.test_msg_edit.setToolTip("例如：点歌起风了 / 点播 BV17x411w7KC / 切歌 / 暂停")
         self.test_msg_edit.returnPressed.connect(self._on_test_danmaku)
         send_test_btn = QPushButton("发送测试弹幕")
         send_test_btn.setObjectName("primaryButton")
@@ -345,16 +329,6 @@ class MainWindow(QMainWindow):
             qb.clicked.connect(lambda _=False, c=cmd: self._quick_command(c))
             quick_row.addWidget(qb)
         t_layout.addLayout(quick_row)
-
-        hint = QLabel(
-            f"观众指令：{self.store.config.command_order} 歌名/ID/链接（可加 wy 前缀）｜"
-            f"{getattr(self.store.config, 'command_bili_video', '点播')} BV号（播放B站视频音频）｜"
-            f"{self.store.config.command_skip}（只能切自己点的歌）｜"
-            f"{self.store.config.command_pause} / {self.store.config.command_resume}"
-        )
-        hint.setStyleSheet("color: #8e96ab; font-size: 11px;")
-        hint.setWordWrap(True)
-        t_layout.addWidget(hint)
         left_col.addWidget(test_box)
         left_col.addStretch(1)
 
@@ -440,6 +414,7 @@ class MainWindow(QMainWindow):
     # ------------------------------------------------------------------
     def _connect_signals(self) -> None:
         self.nav_list.currentRowChanged.connect(self._on_nav_changed)
+        self.settings_tabs.currentChanged.connect(self._on_settings_tab_changed)
 
         svc = self.service
         svc.queueChanged.connect(self._on_queue_changed)
@@ -470,12 +445,17 @@ class MainWindow(QMainWindow):
     def _on_nav_changed(self, row: int) -> None:
         if 0 <= row < self.stack.count():
             self.stack.setCurrentIndex(row)
-        if row == 4:
+        if row == 1:
+            self._on_settings_tab_changed(self.settings_tabs.currentIndex())
+
+    def _on_settings_tab_changed(self, index: int) -> None:
+        widget = self.settings_tabs.widget(index)
+        if widget is self.blacklist_page:
             try:
                 self.blacklist_page.refresh_all()
             except Exception:
                 pass
-        if row == 5:
+        elif widget is self.obs_page:
             self._update_obs_url_display()
 
     def _auto_check_updates(self) -> None:
@@ -518,24 +498,24 @@ class MainWindow(QMainWindow):
         try:
             url = self.service.obs_overlay_url() if self.service._obs is not None else ""
             if url:
-                self.obs_url_top_edit.setText(url)
                 self.obs_page.set_url(url)
         except Exception:
             pass
 
     def copy_obs_url(self) -> None:
         self._update_obs_url_display()
-        url = self.obs_url_top_edit.text().strip() or self.service.obs_overlay_url()
+        url = self.obs_page.url_edit.text().strip() or self.service.obs_overlay_url()
         QGuiApplication.clipboard().setText(url)
         self.statusBar().showMessage(f"已复制 OBS 浏览器源地址：{url}", 5000)
         self._append_log_line(f"已复制 OBS 叠加层地址: {url}")
 
     def open_overlay_in_browser(self) -> None:
-        url = self.obs_url_top_edit.text().strip()
+        self._update_obs_url_display()
+        url = self.obs_page.url_edit.text().strip() or self.service.obs_overlay_url()
         if not url:
             self.service.restart_obs()
             self._update_obs_url_display()
-            url = self.obs_url_top_edit.text().strip()
+            url = self.obs_page.url_edit.text().strip() or self.service.obs_overlay_url()
         if url:
             QDesktopServices.openUrl(QUrl(url))
 
@@ -821,16 +801,12 @@ class MainWindow(QMainWindow):
 
     def _on_rules_saved(self) -> None:
         self._reload_settings_pages()
-        for label in self.findChildren(QLabel):
-            text = label.text()
-            if text.startswith("观众指令：") and "wy" in text:
-                cfg = self.store.config
-                label.setText(
-                    f"观众指令：{cfg.command_order} 歌名/ID/链接（可加 wy 前缀）｜"
-                    f"{getattr(cfg, 'command_bili_video', '点播')} BV号（播放B站视频音频）｜"
-                    f"{cfg.command_skip}（只能切自己点的歌）｜{cfg.command_pause} / {cfg.command_resume}"
-                )
-                break
+        cfg = self.store.config
+        self.test_msg_edit.setToolTip(
+            f"指令：{cfg.command_order} 歌名/ID/链接｜"
+            f"{getattr(cfg, 'command_bili_video', '点播')} BV号｜"
+            f"{cfg.command_skip}｜{cfg.command_pause}/{cfg.command_resume}"
+        )
         self.statusBar().showMessage("弹幕与点歌规则已保存", 4000)
 
     def _on_bili_login_status(self, payload: dict) -> None:

@@ -193,7 +193,7 @@ def test_about_page_repo_and_check_ui(qapp, store):
     page.deleteLater()
 
 
-def test_main_window_has_seventh_about_nav(qapp, monkeypatch, tmp_path):
+def test_main_window_has_four_nav_items_without_numbers(qapp, monkeypatch, tmp_path):
     from PySide6.QtWidgets import QApplication
     from app.config import ConfigStore
     from app.gui.main_window import MainWindow
@@ -205,12 +205,19 @@ def test_main_window_has_seventh_about_nav(qapp, monkeypatch, tmp_path):
     svc = OrderSongService(store=st, netease=DummyNetease(), player=DummyPlayer(), obs_factory=DummyObs)
     monkeypatch.setattr(svc, "start", lambda: None)
     win = MainWindow(store=st, service=svc)
-    assert win.stack.count() == 7
-    assert win.nav_list.count() == 7
-    assert "关于" in win.nav_list.item(6).text()
-    win.nav_list.setCurrentRow(6)
+    assert win.stack.count() == 4
+    assert win.nav_list.count() == 4
+    texts = [win.nav_list.item(i).text() for i in range(4)]
+    assert all(not t[:1].isdigit() for t in texts)
+    assert not hasattr(win, "obs_url_top_edit")
+    assert "关于" in win.nav_list.item(3).text()
+    win.nav_list.setCurrentRow(3)
     qapp.processEvents()
     assert win.stack.currentWidget() is win.about_page
+
+    # 界面中不显示 versionCode
+    about_texts = [lbl.text() for lbl in win.about_page.findChildren(type(win.about_page.status_label))]
+    assert all("代码号" not in t and "版本代码" not in t for t in about_texts)
     win.close()
     qapp.processEvents()
 

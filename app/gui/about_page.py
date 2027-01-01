@@ -71,11 +71,11 @@ class AboutPage(QWidget):
         root.setContentsMargins(16, 16, 16, 16)
         root.setSpacing(12)
 
-        card, lay = make_card("关于软件", "B 站直播弹幕点歌工具（桌面原生 GUI + OBS 透明叠加层）")
+        card, lay = make_card("关于软件")
         name_row = QHBoxLayout()
         title = QLabel("B 站直播弹幕点歌助手")
         title.setStyleSheet("font-size: 20px; font-weight: bold;")
-        ver = QLabel(f"版本 v{APP_VERSION}（版本代码 {VERSION_CODE}）")
+        ver = QLabel(f"版本 v{APP_VERSION}")
         ver.setStyleSheet("font-size: 14px; color: #4b9fff;")
         name_row.addWidget(title)
         name_row.addWidget(ver)
@@ -86,14 +86,6 @@ class AboutPage(QWidget):
         repo_lbl.setTextInteractionFlags(Qt.TextBrowserInteraction)
         repo_lbl.setOpenExternalLinks(True)
         lay.addWidget(repo_lbl)
-
-        intro = QLabel(
-            "本软件开源免费。支持网易云与 B 站扫码登录、网易云歌曲（歌名 / Song ID / 链接）点歌、"
-            "B 站视频音频点播、空闲歌单自动循环与 OBS 透明叠加层显示。默认不向网易云上传听歌记录。"
-        )
-        intro.setWordWrap(True)
-        intro.setStyleSheet("color: #a8b0c2;")
-        lay.addWidget(intro)
 
         link_row = QHBoxLayout()
         repo_btn = QPushButton("打开开源仓库")
@@ -106,7 +98,7 @@ class AboutPage(QWidget):
         lay.addLayout(link_row)
         root.addWidget(card)
 
-        u_card, u_lay = make_card("自动更新", "从 GitHub Releases 检查并下载最新版本")
+        u_card, u_lay = make_card("自动更新")
         self.auto_check_box = QCheckBox("启动时自动检查更新（仅提示，不自动下载）")
         self.auto_check_box.setChecked(bool(getattr(self.store.config, "auto_check_update", True)))
         self.auto_check_box.toggled.connect(self._save_auto_check)
@@ -124,16 +116,13 @@ class AboutPage(QWidget):
             self.mirror_combo.addItem(current_mirror, current_mirror)
             index = self.mirror_combo.count() - 1
         self.mirror_combo.setCurrentIndex(max(0, index))
+        self.mirror_combo.setToolTip("自动选择：直连优先，失败后自动切换镜像源")
         self.mirror_combo.currentIndexChanged.connect(self._on_mirror_changed)
         mirror_row.addWidget(self.mirror_combo)
         mirror_row.addStretch(1)
         u_lay.addLayout(mirror_row)
-        mirror_tip = QLabel("默认「自动选择」：直连优先，连接失败时自动切换可用镜像源。下载加速源仅代理安装包下载，Release 信息查询会自动使用支持接口的源。")
-        mirror_tip.setWordWrap(True)
-        mirror_tip.setStyleSheet("color: #a8b0c2;")
-        u_lay.addWidget(mirror_tip)
 
-        self.status_label = QLabel(f"当前版本 v{APP_VERSION}（代码号 {VERSION_CODE}）。点击「检查更新」查询最新版本。")
+        self.status_label = QLabel(f"当前版本 v{APP_VERSION}。点击「检查更新」查询最新版本。")
         self.status_label.setWordWrap(True)
         u_lay.addWidget(self.status_label)
 
@@ -238,15 +227,14 @@ class AboutPage(QWidget):
         self._latest = release
         clean_notes = updater.clean_release_notes(release.notes)
         self.notes_edit.setPlainText(f"{release.tag}  {release.name}\n\n{clean_notes or '（无更新说明）'}")
-        remote_code_text = f"，代码号 {release.version_code}" if release.version_code is not None else ""
         if updater.is_update_available(release, VERSION_CODE, self.current_version()):
             self.status_label.setText(
-                f"发现新版本 {release.tag}{remote_code_text}（当前版本 v{self.current_version()}，代码号 {VERSION_CODE}）。"
+                f"发现新版本 {release.tag}（当前版本 v{self.current_version()}）。"
             )
             if manual:
                 QMessageBox.information(self, "发现新版本", f"发现新版本 {release.tag}，可点击「下载并安装更新」。")
         else:
-            self.status_label.setText(f"当前已是最新版本（v{self.current_version()}，代码号 {VERSION_CODE}）。")
+            self.status_label.setText(f"当前已是最新版本（v{self.current_version()}）。")
             if manual:
                 QMessageBox.information(self, "检查更新", f"当前已是最新版本（v{self.current_version()}）。")
 
