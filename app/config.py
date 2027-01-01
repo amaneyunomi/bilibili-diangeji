@@ -56,6 +56,13 @@ class AppConfig:
     obs_port: int = 8000
     obs_enabled: bool = True
     overlay_max_items: int = 8
+    dm_style: str = "classic"
+    dm_font_size: int = 16
+    dm_name_color: str = "#ffe600"
+    dm_text_color: str = "#ffffff"
+    dm_bg_color: str = "#555555"
+    dm_bg_opacity: int = 55
+    dm_stroke: bool = True
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -73,6 +80,11 @@ class AppConfig:
         cfg.over_limit_skip = max(0, int(cfg.over_limit_skip or 0))
         cfg.volume = max(0, min(100, int(cfg.volume or 0)))
         cfg.obs_port = int(cfg.obs_port or 8000)
+        from app.dm_style import normalize_dm_style
+        cfg.dm_style = normalize_dm_style(cfg.dm_style)
+        cfg.dm_font_size = max(10, min(36, int(cfg.dm_font_size or 16)))
+        cfg.dm_bg_opacity = max(0, min(100, int(cfg.dm_bg_opacity if cfg.dm_bg_opacity is not None else 55)))
+        cfg.dm_stroke = bool(cfg.dm_stroke)
         cfg.app_id = int(cfg.app_id or 0)
         admin_raw = cfg.admin_uids
         if isinstance(admin_raw, str):

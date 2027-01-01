@@ -7,6 +7,7 @@ from PySide6.QtCore import QObject, Qt, QThreadPool, QRunnable, QTimer, QUrl, Si
 from PySide6.QtGui import QDesktopServices, QGuiApplication, QPixmap
 from PySide6.QtWidgets import (
     QApplication,
+    QComboBox,
     QFrame,
     QGroupBox,
     QHBoxLayout,
@@ -22,6 +23,8 @@ from PySide6.QtWidgets import (
     QPlainTextEdit,
     QProgressBar,
     QPushButton,
+    QSpinBox,
+    QCheckBox,
     QSplitter,
     QStackedWidget,
     QTabWidget,
@@ -145,7 +148,7 @@ class MainWindow(QMainWindow):
         self.nav_list.setObjectName("navList")
         self.nav_list.setFixedWidth(176)
         self.nav_items: list[QListWidgetItem] = []
-        for text in ["点歌台", "设置", "弹幕日志", "关于软件"]:
+        for text in ["点歌台", "设置", "弹幕", "关于软件"]:
             item = QListWidgetItem(text)
             self.nav_list.addItem(item)
             self.nav_items.append(item)
@@ -267,6 +270,16 @@ class MainWindow(QMainWindow):
         btn_row.addWidget(self.skip_btn)
         btn_row.addWidget(refresh_idle_btn)
         now_layout.addLayout(btn_row)
+
+        idle_mode_row = QHBoxLayout()
+        idle_mode_row.addWidget(QLabel("空闲歌单"))
+        self.idle_mode_combo = QComboBox()
+        self.idle_mode_combo.addItem("顺序播放", False)
+        self.idle_mode_combo.addItem("随机播放", True)
+        self.idle_mode_combo.setCurrentIndex(1 if bool(self.store.config.idle_play_random) else 0)
+        self.idle_mode_combo.currentIndexChanged.connect(self._on_idle_mode_combo_changed)
+        idle_mode_row.addWidget(self.idle_mode_combo, 1)
+        now_layout.addLayout(idle_mode_row)
 
         vol_row = QHBoxLayout()
         vol_row.setSpacing(8)
@@ -402,12 +415,70 @@ class MainWindow(QMainWindow):
         btn_row.addWidget(clear_log_btn)
         layout.addLayout(btn_row)
 
+        from PySide6.QtWidgets import QColorDialog
+        from app.dm_style import DANMAKU_STYLE_CHOICES, config_style_values, style_preset, widget_style_config
+
+        self._dm_style_values = config_style_values(self.store.config)
+        style_card = QGroupBox("弹幕样式")
+        style_outer = QVBoxLayout(style_card)
+        style_row = QHBoxLayout()
+        style_row.addWidget(QLabel("样式"))
+        self.dm_style_combo = QComboBox()
+        for key, label in DANMAKU_STYLE_CHOICES:
+            self.dm_style_combo.addItem(label, key)
+        idx = self.dm_style_combo.findData(self._dm_style_values["style"])
+        self.dm_style_combo.setCurrentIndex(max(0, idx))
+        self.dm_style_combo.currentIndexChanged.connect(self._on_dm_style_preset_changed)
+        style_row.addWidget(self.dm_style_combo)
+
+        style_row.addWidget(QLabel("字号"))
+        self.dm_style_font_spin = QSpinBox()
+        self.dm_style_font_spin.setRange(10, 36)
+        self.dm_style_font_spin.setValue(self._dm_style_values["font_size"])
+        self.dm_style_font_spin.valueChanged.connect(self._apply_dm_style_controls)
+        style_row.addWidget(self.dm_style_font_spin)
+
+        self.dm_bg_opacity_label = QLabel("背景浓度")
+        style_row.addWidget(self.dm_bg_opacity_label)
+        self.dm_bg_opacity_slider = QSlider(Qt.Orientation.Horizontal)
+        self.dm_bg_opacity_slider.setRange(0, 100)
+        self.dm_bg_opacity_slider.setValue(self._dm_style_values["bg_opacity"])
+        self.dm_bg_opacity_slider.setMaximumWidth(110)
+        self.dm_bg_opacity_slider.valueChanged.connect(self._apply_dm_style_controls)
+        style_row.addWidget(self.dm_bg_opacity_slider)
+
+        self.dm_stroke_check = QCheckBox("黑边描边")
+        self.dm_stroke_check.setChecked(self._dm_style_values["stroke"])
+        self.dm_stroke_check.toggled.connect(self._apply_dm_style_controls)
+        style_row.addWidget(self.dm_stroke_check)
+        style_row.addStretch(1)
+        style_outer.addLayout(style_row)
+
+        color_row = QHBoxLayout()
+        self.dm_name_color_btn = QPushButton()
+        self.dm_text_color_btn = QPushButton()
+        self.dm_bg_color_btn = QPushButton()
+        for btn, key in (
+            (self.dm_name_color_btn, "name_color"),
+            (self.dm_text_color_btn, "text_color"),
+            (self.dm_bg_color_btn, "bg_color"),
+        ):
+            btn.clicked.connect(lambda _=False, k=key: self._pick_dm_color(k))
+            color_row.addWidget(btn)
+        self._refresh_dm_color_buttons()
+        color_row.addStretch(1)
+        style_outer.addLayout(color_row)
+        layout.addWidget(style_card)
+
         splitter = QSplitter(Qt.Orientation.Vertical)
         dm_box = QGroupBox("实时弹幕姬")
         dm_layout = QVBoxLayout(dm_box)
         from app.gui.danmaku_widgets import DanmakuFeedWidget
 
         self.danmaku_feed = DanmakuFeedWidget(self)
+        self.danmaku_feed.set_style_config(widget_style_config(self.store.config))
+        if hasattr(self.danmaku_feed, "styleChanged"):
+            self.danmaku_feed.styleChanged.connect(self._sync_dm_style_from_external)
         dm_layout.addWidget(self.danmaku_feed)
         splitter.addWidget(dm_box)
 
@@ -444,7 +515,6 @@ class MainWindow(QMainWindow):
         self.music_page.loginRequested.connect(self.open_qr_login)
         self.music_page.logoutRequested.connect(self.logout_netease)
         self.music_page.settingsSaved.connect(self._on_music_settings_saved)
-        self.music_page.idleRandomChanged.connect(self._on_idle_random_changed)
         self.volume_slider.valueChanged.connect(self._on_volume_slider_changed)
 
         self.rules_page.connectRequested.connect(self.service.connect_danmaku)
@@ -504,6 +574,10 @@ class MainWindow(QMainWindow):
         self.music_page.load_from_config(cfg)
         self.rules_page.load_from_config(cfg)
         self.obs_page.load_from_config(cfg)
+        if hasattr(self, "idle_mode_combo"):
+            self.idle_mode_combo.blockSignals(True)
+            self.idle_mode_combo.setCurrentIndex(1 if bool(cfg.idle_play_random) else 0)
+            self.idle_mode_combo.blockSignals(False)
         self.obs_page.set_url(self.service.obs_overlay_url() if self.service._obs else "")
 
     def _update_obs_url_display(self) -> None:
@@ -686,6 +760,97 @@ class MainWindow(QMainWindow):
         m5 = DanmakuMessage(uid="1005", uname="新朋友", msg="进入直播间", kind="enter")
         return [m1, m2, m3, m4, m5]
 
+    def _pick_dm_color(self, key: str) -> None:
+        from PySide6.QtWidgets import QColorDialog
+        from PySide6.QtGui import QColor
+        initial = QColor(self._dm_style_values[key])
+        chosen = QColorDialog.getColor(initial, self, "选择颜色")
+        if chosen.isValid():
+            self._dm_style_values[key] = chosen.name().lower()
+            self._refresh_dm_color_buttons()
+            self._save_dm_style()
+
+    def _refresh_dm_color_buttons(self) -> None:
+        for btn, label, key in (
+            (self.dm_name_color_btn, "昵称颜色", "name_color"),
+            (self.dm_text_color_btn, "文字颜色", "text_color"),
+            (self.dm_bg_color_btn, "背景颜色", "bg_color"),
+        ):
+            color = self._dm_style_values.get(key, "#ffffff")
+            btn.setText(f"{label} ({color})")
+            btn.setStyleSheet(f"border-left: 16px solid {color};")
+
+    def _on_dm_style_preset_changed(self, index: int) -> None:
+        from app.dm_style import style_preset
+        key = self.dm_style_combo.itemData(index)
+        preset = style_preset(key)
+        self._dm_style_values.update(preset)
+        self.dm_style_font_spin.blockSignals(True)
+        self.dm_bg_opacity_slider.blockSignals(True)
+        self.dm_stroke_check.blockSignals(True)
+        self.dm_style_font_spin.setValue(self._dm_style_values["font_size"])
+        self.dm_bg_opacity_slider.setValue(self._dm_style_values["bg_opacity"])
+        self.dm_stroke_check.setChecked(bool(self._dm_style_values["stroke"]))
+        self.dm_style_font_spin.blockSignals(False)
+        self.dm_bg_opacity_slider.blockSignals(False)
+        self.dm_stroke_check.blockSignals(False)
+        self._refresh_dm_color_buttons()
+        self._save_dm_style()
+
+    def _apply_dm_style_controls(self, *_args) -> None:
+        style_key = self.dm_style_combo.currentData() or "classic"
+        self._dm_style_values.update(
+            style=style_key,
+            font_size=int(self.dm_style_font_spin.value()),
+            bg_opacity=int(self.dm_bg_opacity_slider.value()),
+            stroke=bool(self.dm_stroke_check.isChecked()),
+        )
+        self._save_dm_style()
+
+    def _sync_dm_style_from_external(self, values: dict) -> None:
+        if not isinstance(values, dict):
+            return
+        style_key = str(values.get("style") or self.dm_style_combo.currentData() or "classic")
+        font_size = int(values.get("font_size", self.dm_style_font_spin.value()))
+        stroke = bool(values.get("stroke", self.dm_stroke_check.isChecked()))
+        raw_bg = values.get("bg_opacity", self.dm_bg_opacity_slider.value())
+        bg_opacity = int(float(raw_bg) * 100) if isinstance(raw_bg, float) and raw_bg <= 1.0 else int(raw_bg)
+        idx = self.dm_style_combo.findData(style_key)
+        for widget in (self.dm_style_combo, self.dm_style_font_spin, self.dm_bg_opacity_slider, self.dm_stroke_check):
+            widget.blockSignals(True)
+        if idx >= 0:
+            self.dm_style_combo.setCurrentIndex(idx)
+        self.dm_style_font_spin.setValue(font_size)
+        self.dm_bg_opacity_slider.setValue(max(0, min(100, bg_opacity)))
+        self.dm_stroke_check.setChecked(stroke)
+        for widget in (self.dm_style_combo, self.dm_style_font_spin, self.dm_bg_opacity_slider, self.dm_stroke_check):
+            widget.blockSignals(False)
+        self._dm_style_values.update(style=style_key, font_size=font_size, bg_opacity=max(0, min(100, bg_opacity)), stroke=stroke)
+        self._save_dm_style()
+
+    def _save_dm_style(self) -> None:
+        from app.dm_style import widget_style_config
+        v = self._dm_style_values
+        self.store.update(
+            dm_style=v["style"],
+            dm_font_size=int(v["font_size"]),
+            dm_name_color=v["name_color"],
+            dm_text_color=v["text_color"],
+            dm_bg_color=v["bg_color"],
+            dm_bg_opacity=int(v["bg_opacity"]),
+            dm_stroke=bool(v["stroke"]),
+        )
+        wcfg = widget_style_config(self.store.config)
+        if hasattr(self, "danmaku_feed"):
+            self.danmaku_feed.set_style_config(wcfg)
+        if self._dm_overlay is not None:
+            self._dm_overlay.set_style_config(wcfg)
+        if hasattr(self, "obs_page"):
+            from app.dm_style import build_danmaku_obs_url
+            base = self.service.obs_overlay_url() if self.service._obs else self.obs_page.url_edit.text().strip()
+            self.obs_page.danmaku_url_edit.setText(build_danmaku_obs_url(base, self.store.config))
+        self.statusBar().showMessage("弹幕样式已应用（OBS 弹幕网页源请使用最新复制地址并刷新）", 4000)
+
     def _on_dm_demo_clicked(self) -> None:
         for msg in self._dm_demo_messages():
             self.service.danmakuFeedReceived.emit(msg)
@@ -693,9 +858,13 @@ class MainWindow(QMainWindow):
     def _toggle_dm_overlay(self) -> None:
         from app.gui.danmaku_widgets import DanmakuOverlayWindow
 
+        from app.dm_style import widget_style_config
         if self._dm_overlay is None:
             self._dm_overlay = DanmakuOverlayWindow(None)
             self._dm_overlay.closed.connect(self._on_dm_overlay_closed)
+            if hasattr(self._dm_overlay, "styleChanged"):
+                self._dm_overlay.styleChanged.connect(self._sync_dm_style_from_external)
+        self._dm_overlay.set_style_config(widget_style_config(self.store.config))
         if self._dm_overlay.isVisible():
             self._dm_overlay.hide()
             self.toggle_dm_overlay_btn.setText("打开桌面弹幕姬")
@@ -717,7 +886,8 @@ class MainWindow(QMainWindow):
             base = ""
         if not base:
             base = f"http://{self.store.config.obs_host}:{self.store.config.obs_port}/overlay"
-        url = base[: -len("/overlay")] + "/danmaku" if base.endswith("/overlay") else base.rstrip("/") + "/danmaku"
+        from app.dm_style import build_danmaku_obs_url
+        url = build_danmaku_obs_url(base, self.store.config)
         QGuiApplication.clipboard().setText(url)
         self.statusBar().showMessage(f"已复制弹幕姬网页源地址：{url}", 5000)
 
@@ -858,8 +1028,14 @@ class MainWindow(QMainWindow):
         self.service.refresh_idle_playlist()
         self.statusBar().showMessage("网易云设置已保存", 4000)
 
+    def _on_idle_mode_combo_changed(self, index: int) -> None:
+        enabled = bool(self.idle_mode_combo.itemData(index))
+        if bool(self.store.config.idle_play_random) != enabled:
+            self.store.update(idle_play_random=enabled)
+        self._on_idle_random_changed(enabled)
+
     def _on_idle_random_changed(self, enabled: bool) -> None:
-        mode_text = "随机播放" if enabled else "顺序循环"
+        mode_text = "随机播放" if enabled else "顺序播放"
         self.statusBar().showMessage(f"空闲歌单已切换为{mode_text}", 4000)
         reload_fn = getattr(self.service, "reload_idle_if_idle_playing", None)
         if callable(reload_fn):

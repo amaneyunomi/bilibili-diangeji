@@ -50,8 +50,24 @@ def test_music_settings_page_idle_random_toggle(qapp, store):
 
     store.update(idle_play_random=False)
     page = MusicSettingsPage(store, FakeNetease())
-    assert page.idle_random_checkbox.isChecked() is False
-    page.idle_random_checkbox.setChecked(True)
-    assert store.config.idle_play_random is True
-    assert page.idle_random_checkbox.text() == "空闲歌单随机播放"
+    assert not hasattr(page, "idle_random_checkbox")
     page.deleteLater()
+
+
+def test_playback_page_idle_mode_combo(qapp, store, monkeypatch, tmp_path):
+    from PySide6.QtWidgets import QListWidget
+    from app.gui.main_window import MainWindow
+
+    monkeypatch.setenv("BILI_ORDER_DATA_DIR", str(tmp_path / "data"))
+    store.update(idle_play_random=False)
+    win = MainWindow(store=store)
+    try:
+        items = [win.nav_list.item(i).text() for i in range(win.nav_list.count())]
+        assert items == ["点歌台", "设置", "弹幕", "关于软件"]
+        assert win.idle_mode_combo.currentText() == "顺序播放"
+        win.idle_mode_combo.setCurrentIndex(1)
+        assert store.config.idle_play_random is True
+        win.idle_mode_combo.setCurrentIndex(0)
+        assert store.config.idle_play_random is False
+    finally:
+        win.close()

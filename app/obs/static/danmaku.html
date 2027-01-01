@@ -313,6 +313,129 @@
       animation-duration: 0.01ms !important;
     }
   }
+
+  /* ---- 多弹幕样式预设与自定义参数 ---- */
+  html[data-dm-style="classic"] .danmaku-stage {
+    gap: var(--dm-gap, 2px);
+    padding: 6px;
+  }
+
+  html[data-dm-style="classic"] .dm-item,
+  html[data-dm-style="classic"] .dm-super-chat,
+  html[data-dm-style="classic"] .dm-gift,
+  html[data-dm-style="classic"] .dm-guard,
+  html[data-dm-style="classic"] .dm-activity {
+    background: var(--dm-bg-rgba, rgba(58, 58, 58, 0.45)) !important;
+    border: none !important;
+    border-radius: 3px !important;
+    box-shadow: none !important;
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+    padding: 4px 8px !important;
+    font-weight: 600;
+    line-height: 1.4;
+  }
+
+  html[data-dm-style="minimal"] .danmaku-stage {
+    gap: var(--dm-gap, 3px);
+    padding: 8px;
+  }
+
+  html[data-dm-style="minimal"] .dm-item,
+  html[data-dm-style="minimal"] .dm-super-chat,
+  html[data-dm-style="minimal"] .dm-gift,
+  html[data-dm-style="minimal"] .dm-guard,
+  html[data-dm-style="minimal"] .dm-activity {
+    background: transparent !important;
+    border: none !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+    padding: 2px 4px !important;
+    font-weight: 600;
+    line-height: 1.4;
+  }
+
+  html[data-dm-style="minimal"] .dm-activity {
+    color: #ffffff;
+  }
+
+  html[data-dm-stroke="1"] .dm-item,
+  html[data-dm-stroke="1"] .dm-text,
+  html[data-dm-stroke="1"] .dm-user,
+  html[data-dm-stroke="1"] .dm-sep,
+  html[data-dm-stroke="1"] .fly-dm {
+    text-shadow:
+      -1.5px -1.5px 0 #000000,
+      1.5px -1.5px 0 #000000,
+      -1.5px 1.5px 0 #000000,
+      1.5px 1.5px 0 #000000,
+      0 2px 4px rgba(0, 0, 0, 0.6) !important;
+  }
+
+  .dm-simple .dm-content {
+    display: block;
+    word-break: break-all;
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+
+  .dm-simple .dm-prefix {
+    display: inline;
+    font-weight: 700;
+    color: var(--dm-name-color, #ffe600);
+  }
+
+  .dm-simple .dm-gift-name {
+    color: inherit;
+  }
+
+  .danmaku-stage.is-fly {
+    display: block;
+    position: fixed;
+    inset: 0;
+    padding: 0;
+  }
+
+  .fly-layer {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    pointer-events: none;
+  }
+
+  .fly-dm {
+    position: absolute;
+    left: 100%;
+    width: max-content;
+    margin: 0;
+    padding: 0;
+    border: none;
+    background: transparent !important;
+    box-shadow: none !important;
+    white-space: nowrap;
+    font-weight: 600;
+    line-height: 1.35;
+    pointer-events: none;
+    will-change: transform;
+    animation-name: dm-fly;
+    animation-timing-function: linear;
+    animation-fill-mode: forwards;
+  }
+
+  .fly-dm .dm-user {
+    font-weight: 700;
+  }
+
+  @keyframes dm-fly {
+    from {
+      transform: translateX(0);
+    }
+    to {
+      transform: translateX(calc(-100vw - 100%));
+    }
+  }
 </style>
 </head>
 <body>
@@ -378,14 +501,108 @@
     return fallback;
   }
 
-  var fontSize = queryInt("font", 18, 10, 48);
-  var maxItems = queryInt("max", 12, 1, 50);
-  var durationSec = queryNumber("duration", 30, 0, 86400);
+  function rawParam(name) {
+    var value = params.get(name);
+    return value === null ? "" : String(value).trim();
+  }
+
+  function parseHexColorParam(raw, fallback) {
+    var text = toText(raw).trim();
+    if (!text) {
+      return fallback;
+    }
+    if (text.charAt(0) !== "#") {
+      text = "#" + text;
+    }
+    if (/^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(text)) {
+      return text.toLowerCase();
+    }
+    return fallback;
+  }
+
+  function parseBgAlpha(raw, fallback) {
+    if (raw === null || raw === undefined || String(raw).trim() === "") {
+      return fallback;
+    }
+    var number = Number(raw);
+    if (!isFinite(number)) {
+      return fallback;
+    }
+    if (number > 1) {
+      number = number / 100;
+    }
+    return Math.max(0, Math.min(1, number));
+  }
+
+  function hexToRgba(hex, alpha) {
+    var value = toText(hex).replace("#", "");
+    if (value.length === 3) {
+      value = value.charAt(0) + value.charAt(0) + value.charAt(1) + value.charAt(1) + value.charAt(2) + value.charAt(2);
+    }
+    var red = parseInt(value.slice(0, 2), 16);
+    var green = parseInt(value.slice(2, 4), 16);
+    var blue = parseInt(value.slice(4, 6), 16);
+    if (!isFinite(red) || !isFinite(green) || !isFinite(blue)) {
+      return "rgba(58, 58, 58, " + alpha + ")";
+    }
+    return "rgba(" + red + ", " + green + ", " + blue + ", " + alpha + ")";
+  }
+
+  var STYLE_WHITELIST = { modern: true, classic: true, minimal: true, fly: true };
+  var rawStyle = rawParam("style").toLowerCase();
+  var currentStyle = STYLE_WHITELIST[rawStyle] ? rawStyle : "modern";
+  var defaultFont = currentStyle === "modern" ? 18 : 20;
+  var defaultMax = currentStyle === "fly" ? 30 : 12;
+  var defaultBgColor = currentStyle === "classic" ? "#3a3a3a" : "#2a2d3a";
+  var defaultBgAlpha = currentStyle === "classic" ? 0.45 : 0.7;
+  var defaultStroke = currentStyle === "modern" ? false : true;
+
+  var fontSize = queryInt("font", defaultFont, 10, 64);
+  var maxItems = queryInt("max", defaultMax, 1, 50);
+  var explicitDuration = rawParam("duration") !== "";
+  var durationSec = queryNumber("duration", currentStyle === "fly" ? 0 : 30, 0, 86400);
   var showEnter = queryBool("showenter", false);
   var showFollow = queryBool("showfollow", false);
   var showGift = queryBool("showgift", true);
   var giftMin = queryNumber("giftmin", 0, 0, 1000000000);
-  document.documentElement.style.setProperty("--dm-font-size", fontSize + "px");
+
+  var hasCustomNameColor = rawParam("namecolor") !== "";
+  var hasCustomTextColor = rawParam("textcolor") !== "";
+  var nameColor = parseHexColorParam(rawParam("namecolor"), "#ffe600");
+  var textColor = parseHexColorParam(rawParam("textcolor"), "#ffffff");
+  var bgColor = parseHexColorParam(rawParam("bgcolor"), defaultBgColor);
+  var bgAlpha = parseBgAlpha(rawParam("bgalpha"), defaultBgAlpha);
+  var strokeEnabled = queryBool("stroke", defaultStroke);
+  var flySpeed = queryNumber("speed", 220, 50, 1000);
+
+  var rootEl = document.documentElement;
+  rootEl.dataset.dmStyle = currentStyle;
+  rootEl.dataset.dmStroke = strokeEnabled ? "1" : "0";
+  rootEl.style.setProperty("--dm-font-size", fontSize + "px");
+  rootEl.style.setProperty("--dm-name", hasCustomNameColor ? nameColor : (currentStyle === "modern" ? "#ffe27a" : nameColor));
+  rootEl.style.setProperty("--dm-name-color", nameColor);
+  rootEl.style.setProperty("--dm-text-color", textColor);
+  rootEl.style.setProperty("--dm-bg-color", bgColor);
+  rootEl.style.setProperty("--dm-bg-alpha", String(bgAlpha));
+  rootEl.style.setProperty("--dm-bg-rgba", hexToRgba(bgColor, bgAlpha));
+
+  window.__dmStyleInfo = {
+    style: currentStyle,
+    fontSize: fontSize,
+    nameColor: nameColor,
+    textColor: textColor,
+    bgColor: bgColor,
+    bgAlpha: bgAlpha,
+    stroke: strokeEnabled,
+    speed: flySpeed,
+    maxItems: maxItems
+  };
+
+  var flyLayer = null;
+  var flyTracks = [];
+  var flyActive = [];
+  var flyQueue = [];
+  var flyQueueTimer = null;
 
   var entries = [];
   var giftGroups = Object.create(null);
@@ -718,7 +935,95 @@
     return { el: item, kind: data.kind };
   }
 
+  function appendSimpleLineContent(container, data) {
+    var userName = data.uname || "匿名用户";
+    if (data.kind === "danmaku") {
+      var normalUser = makeNode("span", "dm-user", userName);
+      normalUser.style.color = nameColor;
+      container.appendChild(normalUser);
+      var normalSep = makeNode("span", "dm-sep", ": ");
+      normalSep.style.color = nameColor;
+      container.appendChild(normalSep);
+      var normalText = makeNode("span", "dm-text", data.msg);
+      normalText.style.color = (!hasCustomTextColor && data.color) ? data.color : textColor;
+      container.appendChild(normalText);
+      return null;
+    }
+
+    var giftCountNode = null;
+    var giftPriceNode = null;
+    var prefixText = "";
+    if (data.kind === "super_chat") {
+      prefixText = "【SC ¥" + formatPrice(data.price) + "】";
+    } else if (data.kind === "gift") {
+      prefixText = "【礼物】";
+    } else if (data.kind === "guard") {
+      prefixText = "【" + (GUARD_LABELS[data.guardLevel] || "大航海") + "】";
+    }
+
+    if (prefixText) {
+      var prefixNode = makeNode("span", "dm-prefix", prefixText + " ");
+      prefixNode.style.color = data.kind === "super_chat" ? "#ffb86c" : nameColor;
+      container.appendChild(prefixNode);
+    }
+    var lineUser = makeNode("span", "dm-user", userName);
+    lineUser.style.color = nameColor;
+    container.appendChild(lineUser);
+
+    if (data.kind === "super_chat") {
+      container.appendChild(makeNode("span", "dm-sep", ": "));
+      var scText = makeNode("span", "dm-text", data.msg);
+      scText.style.color = hasCustomTextColor ? textColor : "#ffffff";
+      container.appendChild(scText);
+    } else if (data.kind === "gift") {
+      container.appendChild(makeNode("span", "dm-gift-word", " 送出 "));
+      var giftLabel = makeNode("span", "dm-gift-name", data.giftName || "礼物");
+      giftLabel.style.color = hasCustomTextColor ? textColor : "#ffe58d";
+      container.appendChild(giftLabel);
+      giftCountNode = makeNode("span", "dm-gift-count", " ×" + (data.giftNum > 0 ? data.giftNum : 1));
+      container.appendChild(giftCountNode);
+      if (data.price > 0) {
+        giftPriceNode = makeNode("span", "dm-gift-price", " ¥" + formatPrice(data.price));
+        container.appendChild(giftPriceNode);
+      }
+    } else if (data.kind === "guard") {
+      container.appendChild(makeNode("span", "dm-sep", " 开通了 "));
+      var guardLabelNode = makeNode("span", "dm-guard-name", GUARD_LABELS[data.guardLevel] || data.giftName || "大航海");
+      guardLabelNode.style.color = hasCustomTextColor ? textColor : "#ffe08a";
+      container.appendChild(guardLabelNode);
+      container.appendChild(makeNode("span", "dm-gift-count", " ×" + (data.giftNum > 0 ? data.giftNum : 1)));
+      if (data.price > 0) {
+        container.appendChild(makeNode("span", "dm-gift-price", " ¥" + formatPrice(data.price)));
+      }
+    }
+    return { countNode: giftCountNode, priceNode: giftPriceNode };
+  }
+
+  function createSimpleEntry(data, eventAt) {
+    var item = makeNode("div", "dm-item dm-simple");
+    var content = makeNode("div", "dm-content");
+    var extra = appendSimpleLineContent(content, data);
+    item.appendChild(content);
+    if (data.kind === "gift" && extra) {
+      return {
+        el: item,
+        kind: "gift",
+        giftKey: giftKey(data),
+        contentNode: content,
+        countNode: extra.countNode,
+        priceNode: extra.priceNode,
+        giftCount: data.giftNum > 0 ? data.giftNum : 1,
+        giftPrice: data.price,
+        lastGiftAt: eventAt
+      };
+    }
+    return { el: item, kind: data.kind };
+  }
+
   function createEntry(data, eventAt) {
+    if (currentStyle === "classic" || currentStyle === "minimal") {
+      return createSimpleEntry(data, eventAt);
+    }
     if (data.kind === "danmaku") {
       return createNormalEntry(data);
     }
@@ -841,6 +1146,183 @@
     return entry;
   }
 
+  function ensureFlyLayer() {
+    if (!flyLayer) {
+      stage.classList.add("is-fly");
+      flyLayer = makeNode("div", "fly-layer");
+      stage.appendChild(flyLayer);
+    }
+    if (!flyQueueTimer) {
+      flyQueueTimer = window.setInterval(function () {
+        flushFlyQueue();
+      }, 120);
+    }
+  }
+
+  function trackIsFree(track, nowMs) {
+    if (!track.el || !track.el.isConnected) {
+      return true;
+    }
+    var elapsedSec = (nowMs - track.startedAt) / 1000;
+    if (elapsedSec >= track.durationSec) {
+      return true;
+    }
+    return elapsedSec * track.speed > track.width + 40;
+  }
+
+  function releaseFlyElement(el) {
+    if (!el) {
+      return;
+    }
+    if (el.__flyTrack) {
+      if (el.__flyTrack.el === el) {
+        el.__flyTrack.el = null;
+      }
+      el.__flyTrack = null;
+    }
+    var idx = flyActive.indexOf(el);
+    if (idx >= 0) {
+      flyActive.splice(idx, 1);
+    }
+    if (el.parentNode) {
+      el.parentNode.removeChild(el);
+    }
+  }
+
+  function ensureFlyTracks() {
+    ensureFlyLayer();
+    var trackHeight = Math.max(20, Math.ceil(fontSize * 1.55));
+    var layerHeight = flyLayer.clientHeight || stage.clientHeight || window.innerHeight || 480;
+    var count = Math.max(1, Math.floor((layerHeight - 8) / trackHeight));
+    while (flyTracks.length < count) {
+      flyTracks.push({ el: null, startedAt: 0, durationSec: 0, width: 0, speed: flySpeed, top: flyTracks.length * trackHeight + 4 });
+    }
+    if (flyTracks.length > count) {
+      flyTracks.length = count;
+    }
+    return trackHeight;
+  }
+
+  function buildFlyContent(el, data) {
+    if (data.kind === "danmaku") {
+      var body = makeNode("span", "dm-text", data.msg);
+      body.style.color = (!hasCustomTextColor && data.color) ? data.color : textColor;
+      el.appendChild(body);
+      return;
+    }
+    var container = makeNode("span", "dm-content");
+    appendSimpleLineContent(container, data);
+    el.appendChild(container);
+  }
+
+  function launchFlyData(data) {
+    var trackHeight = ensureFlyTracks();
+    var nowMs = (window.performance && typeof window.performance.now === "function") ? window.performance.now() : Date.now();
+    var freeTracks = [];
+    for (var i = 0; i < flyTracks.length; i += 1) {
+      if (flyActive.length >= maxItems) {
+        break;
+      }
+      if (trackIsFree(flyTracks[i], nowMs)) {
+        freeTracks.push(i);
+      }
+    }
+    if (!freeTracks.length) {
+      return false;
+    }
+    var trackIndex = freeTracks[Math.floor(Math.random() * freeTracks.length)];
+    var track = flyTracks[trackIndex];
+    if (track.el) {
+      releaseFlyElement(track.el);
+    }
+
+    var el = makeNode("div", "fly-dm");
+    el.style.top = (trackIndex * trackHeight + 4) + "px";
+    el.style.fontSize = fontSize + "px";
+    buildFlyContent(el, data);
+    el.style.visibility = "hidden";
+    flyLayer.appendChild(el);
+
+    var stageWidth = stage.clientWidth || window.innerWidth || 1280;
+    var width = el.offsetWidth || (fontSize * 12);
+    var durationSecFly = (explicitDuration && durationSec > 0)
+      ? durationSec
+      : Math.max(2, (stageWidth + width) / flySpeed);
+    var effectiveSpeed = (stageWidth + width) / durationSecFly;
+    el.style.animationDuration = durationSecFly + "s";
+    el.style.visibility = "visible";
+
+    el.__flyTrack = track;
+    track.el = el;
+    track.startedAt = nowMs;
+    track.durationSec = durationSecFly;
+    track.width = width;
+    track.speed = effectiveSpeed;
+    flyActive.push(el);
+
+    var cleanup = function () {
+      releaseFlyElement(el);
+    };
+    if (typeof el.addEventListener === "function") {
+      el.addEventListener("animationend", cleanup);
+    }
+    window.setTimeout(cleanup, durationSecFly * 1000 + 1500);
+    return true;
+  }
+
+  function flushFlyQueue() {
+    if (currentStyle !== "fly") {
+      return;
+    }
+    var guard = 0;
+    while (flyQueue.length && guard < 50) {
+      guard += 1;
+      var next = flyQueue[0];
+      if (!launchFlyData(next)) {
+        break;
+      }
+      flyQueue.shift();
+    }
+  }
+
+  function renderFlyDanmaku(data) {
+    ensureFlyLayer();
+    while (flyActive.length > maxItems) {
+      releaseFlyElement(flyActive[0]);
+    }
+    if (data.kind === "super_chat") {
+      flyQueue.unshift(data);
+    } else {
+      flyQueue.push(data);
+    }
+    while (flyQueue.length > 50) {
+      var dropIndex = 0;
+      for (var i = 0; i < flyQueue.length; i += 1) {
+        if (flyQueue[i].kind !== "super_chat") {
+          dropIndex = i;
+          break;
+        }
+      }
+      flyQueue.splice(dropIndex, 1);
+    }
+    flushFlyQueue();
+  }
+
+  window.__dmDebug = {
+    render: function (raw) {
+      renderDanmaku(raw, { fromHistory: true });
+    },
+    getFlyCount: function () {
+      return flyActive.length;
+    },
+    getQueueCount: function () {
+      return flyQueue.length;
+    },
+    getEntryCount: function () {
+      return entries.length;
+    }
+  };
+
   function renderDanmaku(raw, options) {
     var data = normalizeData(raw);
     if (!data || !shouldShow(data)) {
@@ -851,6 +1333,10 @@
       return;
     }
     var eventAt = timestampMs(data.timestamp);
+    if (currentStyle === "fly") {
+      renderFlyDanmaku(data);
+      return;
+    }
     if (data.kind === "gift") {
       var mergeKey = giftKey(data);
       if (mergeGiftEntry(giftGroups[mergeKey], data, eventAt)) {
@@ -956,6 +1442,13 @@
       }
     };
   }
+
+  window.addEventListener("resize", function () {
+    if (currentStyle === "fly") {
+      ensureFlyTracks();
+      flushFlyQueue();
+    }
+  });
 
   loadHistory();
   connectEvents();
