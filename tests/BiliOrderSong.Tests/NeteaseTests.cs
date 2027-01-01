@@ -437,6 +437,7 @@ public sealed class NeteaseTests
     [Fact]
     public void RealNetwork_Search_Detail_Url_WithoutLogin()
     {
+        if (Environment.GetEnvironmentVariable("BILI_SKIP_LIVE_NETWORK_TESTS") == "1") return;
         using var temp = new TempDirectory();
         using var client = new NeteaseClient(new ConfigStore(temp.Path));
         Assert.False(client.IsLoggedIn());

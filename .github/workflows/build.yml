@@ -27,6 +27,7 @@ jobs:
     timeout-minutes: 30
     env:
       BILI_ORDER_DATA_DIR: C:/temp/bilidgj_ci_data
+      BILI_SKIP_LIVE_NETWORK_TESTS: "1"
 
     steps:
       - name: 检出代码

@@ -605,6 +605,7 @@ public class BiliTests
     [Fact]
     public void Live_ResolveAndDownloadAudio_ReturnsRealM4aFile()
     {
+        if (Environment.GetEnvironmentVariable("BILI_SKIP_LIVE_NETWORK_TESTS") == "1") return;
         var directory = NewTempDir();
         try
         {
