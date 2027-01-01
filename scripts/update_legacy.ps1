@@ -4,6 +4,8 @@
 param(
     [string]$TargetDir = "",
     [string]$LocalPackage = "",
+    [string]$DownloadDir = "",
+    [string]$Tag = "",
     [string]$Repo = "amaneyunomi/bilibili-diangeji",
     [string]$Mirror = "自动选择",
     [switch]$NoRestart,
@@ -14,6 +16,7 @@ $ErrorActionPreference = "Stop"
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 
 $scriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
+if (-not $scriptDir) { $scriptDir = (Get-Location).Path }
 $logDir = Join-Path $env:TEMP "BiliOrderSongLegacyUpdate"
 New-Item -ItemType Directory -Path $logDir -Force | Out-Null
 $logFile = Join-Path $logDir ("update_" + (Get-Date -Format "yyyyMMdd_HHmmss") + ".log")
@@ -183,8 +186,11 @@ function Find-TargetDir {
         $candidates.Add((Join-Path $scriptDir "BiliOrderSong"))
         $candidates.Add((Join-Path (Split-Path -Parent $scriptDir) "BiliOrderSong"))
     }
-    $candidates.Add((Join-Path $env:USERPROFILE "Desktop"))
-    $candidates.Add((Join-Path $env:USERPROFILE "Desktop\BiliOrderSong"))
+    $desktop = [Environment]::GetFolderPath("Desktop")
+    if ($desktop) {
+        $candidates.Add($desktop)
+        $candidates.Add((Join-Path $desktop "BiliOrderSong"))
+    }
     $candidates.Add((Join-Path $env:USERPROFILE "Downloads"))
     $candidates.Add((Join-Path $env:USERPROFILE "Downloads\BiliOrderSong"))
 
@@ -236,7 +242,7 @@ function Expand-ZipSafe([string]$ZipPath, [string]$DestDir) {
         foreach ($entry in $archive.Entries) {
             $rel = $entry.FullName -replace '/', '\'
             $targetPath = [IO.Path]::GetFullPath((Join-Path $destFull $rel))
-            if (-not $targetPath.StartsWith($destFull, [StringComparison]::OrdinalIgnoreCase)) {
+            if (-not $targetPath.StartsWith($destFull + '\', [StringComparison]::OrdinalIgnoreCase)) {
                 throw "压缩包包含非法路径：$rel"
             }
             if ([string]::IsNullOrEmpty($entry.Name)) {
@@ -252,6 +258,47 @@ function Expand-ZipSafe([string]$ZipPath, [string]$DestDir) {
         }
     } finally {
         $archive.Dispose()
+    }
+}
+
+function Repair-Shortcuts([string]$ResolvedTarget, [string]$MergedExe) {
+    $desktop = [Environment]::GetFolderPath("Desktop")
+    $publicDesktop = Join-Path $env:PUBLIC "Desktop"
+    $dirs = @($desktop, $publicDesktop, $ResolvedTarget, (Split-Path -Parent $ResolvedTarget)) | Where-Object { $_ -and (Test-Path -LiteralPath $_) } | Select-Object -Unique
+    $shell = New-Object -ComObject WScript.Shell
+    foreach ($dir in $dirs) {
+        foreach ($lnk in (Get-ChildItem -LiteralPath $dir -Filter "*.lnk" -File -ErrorAction SilentlyContinue)) {
+            try {
+                $sc = $shell.CreateShortcut($lnk.FullName)
+                $tp = $sc.TargetPath
+                if ($tp -and ([IO.Path]::GetFileName($tp) -ieq "BiliOrderSong-Portable.exe" -or [IO.Path]::GetFileName($tp) -ieq "BiliOrderSong.exe")) {
+                    if (-not $tp.Equals($MergedExe, [StringComparison]::OrdinalIgnoreCase)) {
+                        $sc.TargetPath = $MergedExe
+                        $sc.WorkingDirectory = $ResolvedTarget
+                        $sc.Save()
+                        Write-Step "已修复快捷方式：$($lnk.FullName)"
+                    }
+                }
+            } catch { }
+        }
+    }
+    if ($desktop -and (Test-Path -LiteralPath $desktop)) {
+        $hasNew = $false
+        foreach ($lnk in (Get-ChildItem -LiteralPath $desktop -Filter "*.lnk" -File -ErrorAction SilentlyContinue)) {
+            try {
+                $sc = $shell.CreateShortcut($lnk.FullName)
+                if ($sc.TargetPath -and $sc.TargetPath.Equals($MergedExe, [StringComparison]::OrdinalIgnoreCase)) { $hasNew = $true }
+            } catch { }
+        }
+        if (-not $hasNew) {
+            $newLnk = Join-Path $desktop "B站弹幕点歌助手.lnk"
+            $sc = $shell.CreateShortcut($newLnk)
+            $sc.TargetPath = $MergedExe
+            $sc.WorkingDirectory = $ResolvedTarget
+            $sc.IconLocation = "$MergedExe,0"
+            $sc.Save()
+            Write-Step "已在桌面创建快捷方式：$newLnk"
+        }
     }
 }
 
@@ -304,7 +351,10 @@ try {
 
     # 第二步：从 Release 下载最新发行版压缩包（.zip）到本地
     New-Item -ItemType Directory -Path $workDir -Force | Out-Null
-    $localSaveDir = if ($scriptDir) { $scriptDir } else { (Get-Location).Path }
+    $localSaveDir = if ($DownloadDir) {
+        New-Item -ItemType Directory -Path $DownloadDir -Force | Out-Null
+        (Resolve-Path -LiteralPath $DownloadDir).Path
+    } else { $scriptDir }
     $packagePath = ""
     $tagLabel = "local"
 
@@ -318,19 +368,23 @@ try {
     } else {
         Write-Step "正在通过镜像源查询 GitHub 最新 Release（$Repo）..."
         $release = $null
-        try {
-            $release = Invoke-GitHubApiRequest "/latest"
-        } catch {
-            Write-Step "latest 接口返回不可用，尝试从 Releases 列表获取..."
-            $list = Invoke-GitHubApiRequest "?per_page=20"
-            $release = $list | Where-Object { -not $_.draft -and -not $_.prerelease } | Select-Object -First 1
+        if ($Tag) {
+            $release = Invoke-GitHubApiRequest "/tags/$Tag"
+        } else {
+            try {
+                $release = Invoke-GitHubApiRequest "/latest"
+            } catch {
+                Write-Step "latest 接口返回不可用，尝试从 Releases 列表获取..."
+                $list = Invoke-GitHubApiRequest "?per_page=20"
+                $release = $list | Where-Object { -not $_.draft -and -not $_.prerelease } | Select-Object -First 1
+            }
         }
         if (-not $release) { throw "未在 GitHub 上找到可用的 Release，请确认仓库已发布新版。" }
         $tagLabel = [string]$release.tag_name
         $safeTag = ($tagLabel -replace '[\\/:*?"<>|]', '_')
         Write-Step ("找到最新发行版：" + $tagLabel)
 
-        $zipAssets = @($release.assets | Where-Object { $_.name.ToLower().EndsWith(".zip") })
+        $zipAssets = @($release.assets | Where-Object { $_.name.ToLower().EndsWith(".zip") -and $_.name.ToLower() -ne "legacy-updater.zip" })
         if ($zipAssets.Count -eq 0) {
             throw "该 Release 中没有 .zip 发行版压缩包，请前往 $($release.html_url) 手动下载。"
         }
@@ -368,11 +422,21 @@ try {
         Write-Step "旧的单文件便携版已移出并备份到：$bakDir"
     }
 
-    robocopy $innerRoot $resolvedTarget /E /IS /IT /R:3 /W:1 | Out-Null
-    if ($LASTEXITCODE -gt 7) { throw "合并文件失败（robocopy 代码 $LASTEXITCODE）" }
+    # 先合并主目录文件，再镜像同步 _internal，清理旧版残留的 DLL/pyd 防止依赖冲突
+    robocopy $innerRoot $resolvedTarget /E /IS /IT /R:3 /W:1 /XD "_internal" | Out-Null
+    if ($LASTEXITCODE -gt 7) { throw "合并主目录文件失败（robocopy 代码 $LASTEXITCODE）" }
+
+    $innerSrcInternal = Join-Path $innerRoot "_internal"
+    $innerDstInternal = Join-Path $resolvedTarget "_internal"
+    if (Test-Path -LiteralPath $innerSrcInternal) {
+        robocopy $innerSrcInternal $innerDstInternal /MIR /R:3 /W:1 | Out-Null
+        if ($LASTEXITCODE -gt 7) { throw "同步 _internal 运行库失败（robocopy 代码 $LASTEXITCODE）" }
+    }
 
     $mergedExe = Join-Path $resolvedTarget "BiliOrderSong.exe"
     if (-not (Test-PeFile $mergedExe)) { throw "合并后未找到有效的 BiliOrderSong.exe" }
+
+    Repair-Shortcuts $resolvedTarget $mergedExe
 
     Write-Step "升级完成！程序已合并更新到最新发行版并支持「关于软件」自动更新（登录状态与配置保持不变）。" -ForegroundColor Green
     Write-Host "升级日志保存在：$logFile"
