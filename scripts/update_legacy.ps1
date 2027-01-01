@@ -432,6 +432,10 @@ try {
         robocopy $innerSrcInternal $innerDstInternal /MIR /R:3 /W:1 | Out-Null
         if ($LASTEXITCODE -gt 7) { throw "同步 _internal 运行库失败（robocopy 代码 $LASTEXITCODE）" }
     }
+    elseif (Test-Path -LiteralPath (Join-Path $innerDstInternal "python312.dll")) {
+        Remove-Item -LiteralPath $innerDstInternal -Recurse -Force -ErrorAction SilentlyContinue
+        Write-Step "已清理旧版 Python 运行库残留目录 _internal"
+    }
 
     $mergedExe = Join-Path $resolvedTarget "BiliOrderSong.exe"
     if (-not (Test-PeFile $mergedExe)) { throw "合并后未找到有效的 BiliOrderSong.exe" }

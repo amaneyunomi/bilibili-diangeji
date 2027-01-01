@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <AssemblyName>BiliOrderSong</AssemblyName>
+    <RootNamespace>BiliOrderSong</RootNamespace>
+    <ApplicationIcon>..\..\assets\icon.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\BiliOrderSong.Core\BiliOrderSong.Core.csproj" />
+    <Resource Include="..\..\assets\icon.png">
+      <Link>assets\icon.png</Link>
+    </Resource>
+  </ItemGroup>
+</Project>

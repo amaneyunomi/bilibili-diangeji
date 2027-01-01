@@ -9,11 +9,10 @@ on:
   pull_request:
   workflow_dispatch:
     inputs:
-      create_release:
-        description: "是否将构建产物上传到同名 Release（需已存在对应标签）"
-        type: boolean
+      release_tag:
+        description: "上传到指定的已有 Release 标签（留空则仅构建并保存 Artifacts）"
         required: false
-        default: false
+        default: ""
 
 permissions:
   contents: write
@@ -27,79 +26,48 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 30
     env:
-      QT_QPA_PLATFORM: offscreen
       BILI_ORDER_DATA_DIR: C:/temp/bilidgj_ci_data
 
     steps:
       - name: 检出代码
         uses: actions/checkout@v4
 
-      - name: 安装 Python 3.12
-        uses: actions/setup-python@v5
+      - name: 安装 .NET 10 SDK
+        uses: actions/setup-dotnet@v4
         with:
-          python-version: "3.12"
-          cache: pip
-          cache-dependency-path: requirements.txt
+          dotnet-version: "10.0.x"
 
-      - name: 安装依赖与 PyInstaller
-        run: |
-          python -m pip install --upgrade pip
-          python -m pip install -r requirements.txt pyinstaller pytest
-
-      - name: 运行单元测试
-        # 云端 Windows 虚拟机无声卡设备，真实播放本地音频会立即触发媒体错误，故跳过唯一依赖声卡播放的测试
-        run: python -m pytest tests/ -q --deselect tests/test_player_switch_regression.py::test_play_url_does_not_emit_premature_finished
-
-      - name: 构建便携版与文件夹版 EXE
-        run: |
-          python -m PyInstaller --noconfirm --clean BiliOrderSong-OneFile.spec
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          python -m PyInstaller --noconfirm --clean BiliOrderSong.spec
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-
-      - name: 启动自检并整理发布包
+      - name: 还原依赖与运行单元测试
         shell: pwsh
         run: |
-          $ErrorActionPreference = "Stop"
-          foreach ($exe in @("dist/BiliOrderSong-Portable.exe", "dist/BiliOrderSong/BiliOrderSong.exe")) {
-              $p = Start-Process -FilePath $exe -ArgumentList "--offscreen-test" -PassThru -Wait
-              if ($p.ExitCode -ne 0) { throw "$exe 自检失败，退出码 $($p.ExitCode)" }
-          }
+          dotnet restore tests/BiliOrderSong.Tests/BiliOrderSong.Tests.csproj
+          dotnet test tests/BiliOrderSong.Tests/BiliOrderSong.Tests.csproj --no-restore
 
-          $docs = @("快速使用说明.txt", "进阶使用说明.md")
-          foreach ($dir in @("dist", "dist/BiliOrderSong")) {
-              foreach ($doc in $docs) {
-                  if (Test-Path $doc) { Copy-Item $doc $dir -Force }
-              }
-          }
+      - name: 构建便携版与完整版
+        shell: pwsh
+        run: |
+          powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build_dotnet.ps1 -SkipTest
 
-          python -c "import shutil; shutil.make_archive('dist/BiliOrderSong-win64', 'zip', 'dist/BiliOrderSong')"
-
-      - name: 上传构建产物到 Actions（每次构建保留）
+      - name: 上传构建产物到 Actions
         uses: actions/upload-artifact@v4
         with:
-          name: BiliOrderSong-Build-${{ github.sha }}
+          name: BiliOrderSong-dotnet-${{ github.sha }}
           path: |
             dist/BiliOrderSong-Portable.exe
             dist/BiliOrderSong-win64.zip
+            dist/version.json
           retention-days: 14
 
-      - name: 上传到 GitHub Release（打 v* 标签时自动执行）
-        if: startsWith(github.ref, 'refs/tags/') || (github.event_name == 'workflow_dispatch' && inputs.create_release)
+      - name: 上传到指定 Release（推送 tag 或手动指定 release_tag 时）
+        if: startsWith(github.ref, 'refs/tags/') || github.event.inputs.release_tag != ''
         shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           $ErrorActionPreference = "Stop"
           $tag = "${{ github.ref_name }}"
-          if ("${{ github.event_name }}" -eq "workflow_dispatch") {
-              if ($tag -notlike "v*") {
-                  $appVer = (Select-String -Path "app/version.py" -Pattern '^APP_VERSION\s*=\s*"([^"]+)"').Matches[0].Groups[1].Value
-                  $tag = "v$appVer"
-              }
-          }
-          gh release view $tag --repo "${{ github.repository }}" 2>$null
-          if ($LASTEXITCODE -ne 0) {
-              gh release create $tag --repo "${{ github.repository }}" --title $tag --notes "自动构建发布版本 $tag"
-          }
-          gh release upload $tag dist/BiliOrderSong-Portable.exe dist/BiliOrderSong-win64.zip --repo "${{ github.repository }}" --clobber
+          if ("${{ github.event.inputs.release_tag }}") { $tag = "${{ github.event.inputs.release_tag }}" }
+          gh release view $tag --repo "${{ github.repository }}"
+          if ($LASTEXITCODE -ne 0) { throw "Release $tag 不存在，请先创建 Release" }
+          gh release upload $tag dist/BiliOrderSong-Portable.exe dist/BiliOrderSong-win64.zip dist/version.json --repo "${{ github.repository }}" --clobber
+          if ($LASTEXITCODE -ne 0) { throw "上传 Release 资产失败" }

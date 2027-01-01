@@ -1,0 +1,139 @@
+<UserControl x:Class="BiliOrderSong.Pages.AboutPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Background="Transparent"
+             Foreground="{StaticResource TextBrush}"
+             FontFamily="Microsoft YaHei UI">
+    <ScrollViewer VerticalScrollBarVisibility="Auto"
+                  HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Margin="18,16,18,22">
+            <TextBlock Text="关于软件" Style="{StaticResource PageTitleStyle}" Margin="0,0,0,12"/>
+
+            <Border Style="{StaticResource CardBorderStyle}" Margin="0,0,0,12">
+                <StackPanel>
+                    <StackPanel Orientation="Horizontal">
+                        <Border Width="50"
+                                Height="50"
+                                CornerRadius="14"
+                                Background="{StaticResource PrimaryBrush}">
+                            <TextBlock Text="♪"
+                                       Foreground="White"
+                                       FontSize="28"
+                                       FontWeight="Bold"
+                                       HorizontalAlignment="Center"
+                                       VerticalAlignment="Center"/>
+                        </Border>
+                        <StackPanel Margin="14,0,0,0" VerticalAlignment="Center">
+                            <TextBlock Text="B站直播弹幕点歌助手"
+                                       FontSize="20"
+                                       FontWeight="Bold"
+                                       Foreground="{StaticResource TextBrush}"/>
+                            <TextBlock x:Name="VersionText"
+                                       Text="当前版本：v1.0.3"
+                                       Margin="0,5,0,0"
+                                       Foreground="{StaticResource PrimaryBrush}"
+                                       FontWeight="SemiBold"/>
+                        </StackPanel>
+                    </StackPanel>
+
+                    <TextBlock Margin="0,16,0,0" TextWrapping="Wrap">
+                        <Run Text="开源仓库：" Foreground="{StaticResource SecondaryTextBrush}"/>
+                        <Hyperlink x:Name="RepoHyperlink"
+                                   NavigateUri="https://github.com/amaneyunomi/bilibili-diangeji"
+                                   Foreground="{StaticResource PrimaryBrush}"
+                                   RequestNavigate="RepoHyperlink_RequestNavigate">
+                            <Run Text="https://github.com/amaneyunomi/bilibili-diangeji"/>
+                        </Hyperlink>
+                    </TextBlock>
+
+                    <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+                        <Button x:Name="OpenRepoButton"
+                                Content="打开开源仓库"
+                                Click="OpenRepoButton_Click"/>
+                        <Button x:Name="OpenReleasesButton"
+                                Content="查看 Releases 页面"
+                                Margin="8,0,0,0"
+                                Click="OpenReleasesButton_Click"/>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+
+            <Border Style="{StaticResource CardBorderStyle}">
+                <StackPanel>
+                    <TextBlock Text="自动更新" Style="{StaticResource SectionTitleStyle}"/>
+
+                    <CheckBox x:Name="AutoCheckUpdateCheckBox"
+                              Content="启动时自动检查更新"
+                              Margin="0,12,0,0"
+                              Checked="AutoCheckUpdateCheckBox_Changed"
+                              Unchecked="AutoCheckUpdateCheckBox_Changed"/>
+
+                    <Grid Margin="0,12,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="10"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0" Text="更新源" Style="{StaticResource FieldLabelStyle}"/>
+                        <ComboBox x:Name="MirrorComboBox"
+                                  Grid.Column="2"
+                                  DisplayMemberPath="Label"
+                                  MaxWidth="460"
+                                  HorizontalAlignment="Left"
+                                  Width="430"
+                                  SelectionChanged="MirrorComboBox_SelectionChanged"/>
+                    </Grid>
+
+                    <StackPanel Orientation="Horizontal" Margin="0,14,0,0">
+                        <Button x:Name="CheckUpdateButton"
+                                Content="检查更新"
+                                Style="{StaticResource PrimaryButtonStyle}"
+                                MinWidth="104"
+                                Click="CheckUpdateButton_Click"/>
+                        <Button x:Name="DownloadUpdateButton"
+                                Content="下载并更新"
+                                Style="{StaticResource PrimaryButtonStyle}"
+                                MinWidth="112"
+                                Margin="8,0,0,0"
+                                IsEnabled="False"
+                                Click="DownloadUpdateButton_Click"/>
+                        <Button x:Name="CancelDownloadButton"
+                                Content="取消下载"
+                                Margin="8,0,0,0"
+                                Visibility="Collapsed"
+                                Click="CancelDownloadButton_Click"/>
+                    </StackPanel>
+
+                    <TextBlock x:Name="UpdateStatusText"
+                               Text="当前版本 v1.0.3，点击「检查更新」查询最新版本。"
+                               Margin="0,13,0,0"
+                               Style="{StaticResource StatusTextStyle}"/>
+
+                    <ProgressBar x:Name="DownloadProgressBar"
+                                 Margin="0,10,0,0"
+                                 Minimum="0"
+                                 Maximum="100"
+                                 Value="0"
+                                 Visibility="Collapsed"/>
+
+                    <Grid Margin="0,12,0,0">
+                        <TextBox x:Name="ReleaseNotesTextBox"
+                                 Height="250"
+                                 IsReadOnly="True"
+                                 TextWrapping="Wrap"
+                                 AcceptsReturn="True"
+                                 VerticalScrollBarVisibility="Auto"
+                                 VerticalContentAlignment="Top"
+                                 Padding="10,8"/>
+                        <TextBlock x:Name="ReleaseNotesPlaceholder"
+                                   Text="最新版本的更新说明会显示在这里。"
+                                   Foreground="{StaticResource SecondaryTextBrush}"
+                                   Margin="12,10,0,0"
+                                   VerticalAlignment="Top"
+                                   IsHitTestVisible="False"/>
+                    </Grid>
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>
