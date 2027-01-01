@@ -22,6 +22,7 @@ class OrderSongService(QObject):
     nowPlayingChanged = Signal(object)
     danmakuStatusChanged = Signal(str, str)
     danmakuMessageReceived = Signal(object)
+    danmakuFeedReceived = Signal(object)
     loginStatusChanged = Signal(dict)
     biliLoginStatusChanged = Signal(dict)
     volumeChanged = Signal(int)
@@ -353,7 +354,28 @@ class OrderSongService(QObject):
         self._push_overlay_state()
 
     def _on_bili_message(self, msg: DanmakuMessage) -> None:
+        kind = str(getattr(msg, "kind", "danmaku") or "danmaku")
+        # 弹幕姬显示流：所有消息（含礼物/SC/上舰/进场）都推送展示
+        self._emit_danmaku_feed(msg)
+        # 非普通弹幕消息只进弹幕姬展示，不参与点歌指令匹配
+        if kind != "danmaku":
+            return
         self.handle_danmaku_message(msg)
+
+    def _emit_danmaku_feed(self, msg: DanmakuMessage) -> None:
+        try:
+            self.danmakuFeedReceived.emit(msg)
+        except Exception:
+            pass
+        try:
+            self._push_obs_danmaku(msg)
+        except Exception:
+            pass
+
+    def _push_obs_danmaku(self, msg: DanmakuMessage) -> None:
+        obs = self._obs
+        if obs is not None and hasattr(obs, "broadcast_danmaku"):
+            obs.broadcast_danmaku(msg)
 
     # ------------------------------------------------------------------
     # 弹幕指令与手动点歌

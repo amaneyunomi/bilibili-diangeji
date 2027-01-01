@@ -2,11 +2,14 @@ from __future__ import annotations
 
 import copy
 import json
+import math
 import queue
+import re
 import select
 import socket
 import threading
 import time
+from collections import deque
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any, Callable
@@ -14,9 +17,97 @@ from urllib.parse import urlparse
 
 _STATIC_DIR = Path(__file__).resolve().parent / "static"
 _OVERLAY_FILE = _STATIC_DIR / "overlay.html"
+_DANMAKU_FILE = _STATIC_DIR / "danmaku.html"
 _VALID_NOTICE_LEVELS = {"info", "success", "warn", "error"}
 _MAX_CLIENT_QUEUE = 64
+_MAX_DANMAKU_HISTORY = 100
 _SSE_PING_INTERVAL = 2.0
+_HEX_COLOR_RE = re.compile(r"^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$")
+
+
+def _to_text(value: Any) -> str:
+    if value is None:
+        return ""
+    return str(value)
+
+
+def _to_bool(value: Any) -> bool:
+    if isinstance(value, str):
+        return value.strip().lower() in {"1", "true", "yes", "on"}
+    return bool(value)
+
+
+def _to_int(value: Any, default: int = 0) -> int:
+    if isinstance(value, bool):
+        return int(value)
+    try:
+        return int(float(value))
+    except (TypeError, ValueError, OverflowError):
+        return default
+
+
+def _to_float(value: Any, default: float = 0.0) -> float:
+    if isinstance(value, bool):
+        return default
+    try:
+        number = float(value)
+    except (TypeError, ValueError, OverflowError):
+        return default
+    return number if math.isfinite(number) else default
+
+
+def _normalize_color(value: Any) -> str:
+    if value is None or isinstance(value, bool):
+        return ""
+    if isinstance(value, int):
+        return f"#{value & 0xFFFFFF:06x}" if value >= 0 else ""
+    text = str(value).strip()
+    if not text:
+        return ""
+    if _HEX_COLOR_RE.fullmatch(text):
+        return text.lower()
+    if text.isdigit():
+        try:
+            number = int(text)
+        except ValueError:
+            return ""
+        return f"#{number & 0xFFFFFF:06x}"
+    return ""
+
+
+def _normalize_danmaku(raw: dict[str, Any]) -> dict[str, Any]:
+    kind = _to_text(raw.get("kind")).strip().lower().replace("-", "_") or "danmaku"
+    if kind == "superchat":
+        kind = "super_chat"
+    timestamp = raw.get("timestamp")
+    if (
+        isinstance(timestamp, bool)
+        or not isinstance(timestamp, (int, float))
+        or not math.isfinite(float(timestamp))
+    ):
+        timestamp = time.time()
+    guard_level = _to_int(raw.get("guard_level"), 0)
+    if guard_level not in (1, 2, 3):
+        guard_level = 0
+    return {
+        "uid": _to_text(raw.get("uid")),
+        "uname": _to_text(raw.get("uname")),
+        "msg": _to_text(raw.get("msg")),
+        "is_admin": _to_bool(raw.get("is_admin")),
+        "timestamp": float(timestamp),
+        "kind": kind,
+        "price": max(0.0, _to_float(raw.get("price"), 0.0)),
+        "gift_num": max(0, _to_int(raw.get("gift_num"), 0)),
+        "gift_name": _to_text(raw.get("gift_name")),
+        "guard_level": guard_level,
+        "medal_name": _to_text(raw.get("medal_name")),
+        "medal_level": max(0, _to_int(raw.get("medal_level"), 0)),
+        "medal_color": _normalize_color(raw.get("medal_color")),
+        "user_level": max(0, _to_int(raw.get("user_level"), 0)),
+        "is_vip": _to_bool(raw.get("is_vip")),
+        "is_room_admin": _to_bool(raw.get("is_room_admin")),
+        "color": _normalize_color(raw.get("color")),
+    }
 
 
 def default_state() -> dict[str, Any]:
@@ -123,8 +214,12 @@ class _OverlayRequestHandler(BaseHTTPRequestHandler):
                 self._serve_redirect("/overlay")
             elif path in ("/overlay", "/overlay.html", "/index.html"):
                 self._serve_overlay()
+            elif path in ("/danmaku", "/danmaku.html", "/chat"):
+                self._serve_danmaku()
             elif path == "/api/state":
                 self._send_json(self.owner.resolve_state())
+            elif path == "/api/danmaku":
+                self._send_json({"ok": True, "items": self.owner.recent_danmaku()})
             elif path == "/healthz":
                 self._send_json({"ok": True})
             elif path == "/events":
@@ -148,6 +243,19 @@ class _OverlayRequestHandler(BaseHTTPRequestHandler):
             body = _OVERLAY_FILE.read_bytes()
         except OSError:
             self._send_text(500, "叠加层页面文件缺失，请检查 app/obs/static/overlay.html")
+            return
+        self._send_bytes(
+            200,
+            body,
+            "text/html; charset=utf-8",
+            {"X-Content-Type-Options": "nosniff"},
+        )
+
+    def _serve_danmaku(self) -> None:
+        try:
+            body = _DANMAKU_FILE.read_bytes()
+        except OSError:
+            self._send_text(500, "弹幕姬页面文件缺失，请检查 app/obs/static/danmaku.html")
             return
         self._send_bytes(
             200,
@@ -271,6 +379,8 @@ class ObsOverlayServer:
 
         self._state_lock = threading.Lock()
         self._last_state: dict[str, Any] | None = None
+        self._danmaku_lock = threading.Lock()
+        self._recent_danmaku: deque[dict[str, Any]] = deque(maxlen=_MAX_DANMAKU_HISTORY)
 
     # ---------- 生命周期 ----------
     def start(self) -> str:
@@ -336,6 +446,12 @@ class ObsOverlayServer:
         if ":" in host and not host.startswith("["):
             host = f"[{host}]"
         return f"http://{host}:{port}/overlay"
+
+    def danmaku_overlay_url(self) -> str:
+        base = self.overlay_url()
+        if base.endswith("/overlay"):
+            return base[: -len("/overlay")] + "/danmaku"
+        return base.rstrip("/") + "/danmaku"
 
     def _bind_server(self) -> _OverlayHTTPServer:
         if self.port == 0:
@@ -407,6 +523,38 @@ class ObsOverlayServer:
             "ts": time.time(),
         }
         self._push(payload)
+
+    def broadcast_danmaku(self, msg: Any) -> None:
+        if msg is None:
+            return
+        raw: Any = msg
+        if not isinstance(raw, dict):
+            to_dict = getattr(raw, "to_dict", None)
+            if not callable(to_dict):
+                return
+            try:
+                raw = to_dict()
+            except Exception:
+                return
+        if not isinstance(raw, dict):
+            return
+        try:
+            raw_copy = copy.deepcopy(raw)
+        except Exception:
+            raw_copy = dict(raw)
+        data = _normalize_danmaku(raw_copy)
+        payload = {"type": "danmaku", "data": data, "ts": time.time()}
+        with self._danmaku_lock:
+            self._recent_danmaku.append(data)
+        self._push(payload)
+
+    def recent_danmaku(self) -> list[dict[str, Any]]:
+        with self._danmaku_lock:
+            items = list(self._recent_danmaku)
+        try:
+            return copy.deepcopy(items)
+        except Exception:
+            return [dict(item) for item in items]
 
     # ---------- 客户端管理 ----------
     def register_client(self, client_queue: "queue.Queue[str | None]") -> None:

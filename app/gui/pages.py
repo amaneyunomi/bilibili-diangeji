@@ -1110,12 +1110,24 @@ class ObsOverlayPage(QWidget):
         self.url_edit.setReadOnly(True)
         self.url_edit.setPlaceholderText("http://127.0.0.1:8000/overlay")
 
+        self.danmaku_url_edit = QLineEdit()
+        self.danmaku_url_edit.setReadOnly(True)
+        self.danmaku_url_edit.setPlaceholderText("http://127.0.0.1:8000/danmaku")
+        self.danmaku_copy_btn = QPushButton("复制弹幕源地址")
+        self.danmaku_preview_btn = QPushButton("预览弹幕源")
+
         grid.addWidget(QLabel("监听端口"), 0, 0)
         grid.addWidget(self.port_spin, 0, 1)
         grid.addWidget(QLabel("最大显示条数"), 0, 2)
         grid.addWidget(self.max_items_spin, 0, 3)
         grid.addWidget(QLabel("叠加层地址"), 1, 0)
         grid.addWidget(self.url_edit, 1, 1, 1, 3)
+        grid.addWidget(QLabel("弹幕姬网页源"), 2, 0)
+        grid.addWidget(self.danmaku_url_edit, 2, 1)
+        dm_btn_row = QHBoxLayout()
+        dm_btn_row.addWidget(self.danmaku_copy_btn)
+        dm_btn_row.addWidget(self.danmaku_preview_btn)
+        grid.addLayout(dm_btn_row, 2, 2, 1, 2)
 
         button_row = QHBoxLayout()
         button_row.setSpacing(8)
@@ -1127,7 +1139,7 @@ class ObsOverlayPage(QWidget):
         button_row.addWidget(self.preview_btn)
         button_row.addStretch(1)
         button_row.addWidget(self.apply_btn)
-        grid.addLayout(button_row, 2, 0, 1, 4)
+        grid.addLayout(button_row, 3, 0, 1, 4)
 
         layout.addLayout(grid)
 
@@ -1143,6 +1155,24 @@ class ObsOverlayPage(QWidget):
         self.copy_btn.clicked.connect(self._on_copy_url)
         self.preview_btn.clicked.connect(self._on_preview_url)
         self.apply_btn.clicked.connect(self.save_settings)
+        self.danmaku_copy_btn.clicked.connect(self._on_copy_danmaku_url)
+        self.danmaku_preview_btn.clicked.connect(self._on_preview_danmaku_url)
+
+    def _danmaku_url_from_overlay(self) -> str:
+        base = self.url_edit.text().strip()
+        if base.endswith("/overlay"):
+            return base[: -len("/overlay")] + "/danmaku"
+        return base.rstrip("/") + "/danmaku"
+
+    def _on_copy_danmaku_url(self) -> None:
+        url = self.danmaku_url_edit.text().strip() or self._danmaku_url_from_overlay()
+        QApplication.clipboard().setText(url)
+        self.save_status_label.setText("已复制弹幕姬网页源地址。")
+
+    def _on_preview_danmaku_url(self) -> None:
+        url = self.danmaku_url_edit.text().strip() or self._danmaku_url_from_overlay()
+        if url:
+            QDesktopServices.openUrl(QUrl(url))
 
     # ------------------------------------------------------------------
     # 业务槽函数
@@ -1194,6 +1224,7 @@ class ObsOverlayPage(QWidget):
     def set_url(self, url: str) -> None:
         self.url_edit.setText(str(url or "").strip())
         self.url_edit.setCursorPosition(0)
+        self.danmaku_url_edit.setText(self._danmaku_url_from_overlay())
 
     def save_settings(self) -> None:
         enabled = self.enabled_check.isChecked()

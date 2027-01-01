@@ -304,10 +304,14 @@ def test_danmaku_message_to_dict():
         is_admin=True,
         timestamp=1700000000.0,
     )
-    assert msg.to_dict() == {
+    data = msg.to_dict()
+    for key, value in {
         "uid": "123",
         "uname": "小明",
         "msg": "点歌晴天",
         "is_admin": True,
         "timestamp": 1700000000.0,
-    }
+        "kind": "danmaku",
+        "price": 0.0,
+    }.items():
+        assert data[key] == value

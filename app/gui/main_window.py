@@ -70,6 +70,7 @@ class MainWindow(QMainWindow):
         self._cover_loading: set[str] = set()
         self._queue_signature = ""
         self._pool = QThreadPool.globalInstance()
+        self._dm_overlay = None
 
         self.store = store or ConfigStore()
         self.service = service or OrderSongService(store=self.store, parent=self)
@@ -386,16 +387,28 @@ class MainWindow(QMainWindow):
         btn_row.addWidget(self.connect_danmaku_btn)
         btn_row.addWidget(self.disconnect_danmaku_btn)
         btn_row.addWidget(self.danmaku_detail_label, 1)
+        self.dm_overlay_test_btn = QPushButton("弹幕预览")
+        self.dm_overlay_test_btn.setToolTip("向弹幕姬注入几条示例弹幕（含 SC、礼物、舰长）")
+        self.dm_overlay_test_btn.clicked.connect(self._on_dm_demo_clicked)
+        self.toggle_dm_overlay_btn = QPushButton("打开桌面弹幕姬")
+        self.toggle_dm_overlay_btn.clicked.connect(self._toggle_dm_overlay)
+        self.copy_dm_overlay_url_btn = QPushButton("复制弹幕网页源")
+        self.copy_dm_overlay_url_btn.clicked.connect(self._copy_danmaku_overlay_url)
         clear_log_btn = QPushButton("清空显示")
-        clear_log_btn.clicked.connect(lambda: (self.danmaku_list.clear(), self.log_view.clear()))
+        clear_log_btn.clicked.connect(self._clear_danmaku_and_logs)
+        btn_row.addWidget(self.dm_overlay_test_btn)
+        btn_row.addWidget(self.toggle_dm_overlay_btn)
+        btn_row.addWidget(self.copy_dm_overlay_url_btn)
         btn_row.addWidget(clear_log_btn)
         layout.addLayout(btn_row)
 
         splitter = QSplitter(Qt.Orientation.Vertical)
-        dm_box = QGroupBox("实时弹幕消息")
+        dm_box = QGroupBox("实时弹幕姬")
         dm_layout = QVBoxLayout(dm_box)
-        self.danmaku_list = QListWidget()
-        dm_layout.addWidget(self.danmaku_list)
+        from app.gui.danmaku_widgets import DanmakuFeedWidget
+
+        self.danmaku_feed = DanmakuFeedWidget(self)
+        dm_layout.addWidget(self.danmaku_feed)
         splitter.addWidget(dm_box)
 
         log_box = QGroupBox("运行与点歌通知日志")
@@ -420,7 +433,7 @@ class MainWindow(QMainWindow):
         svc.queueChanged.connect(self._on_queue_changed)
         svc.nowPlayingChanged.connect(self._on_now_playing)
         svc.danmakuStatusChanged.connect(self._on_danmaku_status)
-        svc.danmakuMessageReceived.connect(self._on_danmaku_message)
+        svc.danmakuFeedReceived.connect(self._on_danmaku_message)
         svc.loginStatusChanged.connect(self._on_login_status)
         svc.biliLoginStatusChanged.connect(self._on_bili_login_status)
         svc.volumeChanged.connect(self._on_volume_changed)
@@ -653,14 +666,60 @@ class MainWindow(QMainWindow):
         self.statusBar().showMessage(detail or label, 4000)
 
     def _on_danmaku_message(self, msg: DanmakuMessage) -> None:
-        import time as _t
+        if hasattr(self, "danmaku_feed"):
+            self.danmaku_feed.append_message(msg)
+        if self._dm_overlay is not None and self._dm_overlay.isVisible():
+            self._dm_overlay.append_message(msg)
 
-        tag = "[管理] " if msg.is_admin else ""
-        item = QListWidgetItem(f"{_t.strftime('%H:%M:%S')}  {tag}{msg.uname}：{msg.msg}")
-        self.danmaku_list.addItem(item)
-        while self.danmaku_list.count() > 300:
-            self.danmaku_list.takeItem(0)
-        self.danmaku_list.scrollToBottom()
+    def _clear_danmaku_and_logs(self) -> None:
+        if hasattr(self, "danmaku_feed"):
+            self.danmaku_feed.clear_feed()
+        self.log_view.clear()
+        if self._dm_overlay is not None:
+            self._dm_overlay.clear_messages()
+
+    def _dm_demo_messages(self) -> list[DanmakuMessage]:
+        m1 = DanmakuMessage(uid="1001", uname="初音未来粉丝", msg="点歌 ヘルプミー", medal_name="未来", medal_level=21)
+        m2 = DanmakuMessage(uid="1002", uname="船长阿伟", msg="主播晚上好！", is_admin=True, is_room_admin=True, guard_level=3)
+        m3 = DanmakuMessage(uid="1003", uname="老板大气", msg="点首《フィクションブルー》", kind="super_chat", price=50.0, guard_level=2)
+        m4 = DanmakuMessage(uid="1004", uname="打call小分队", msg="", kind="gift", gift_name="打CALL", gift_num=12, price=1.2)
+        m5 = DanmakuMessage(uid="1005", uname="新朋友", msg="进入直播间", kind="enter")
+        return [m1, m2, m3, m4, m5]
+
+    def _on_dm_demo_clicked(self) -> None:
+        for msg in self._dm_demo_messages():
+            self.service.danmakuFeedReceived.emit(msg)
+
+    def _toggle_dm_overlay(self) -> None:
+        from app.gui.danmaku_widgets import DanmakuOverlayWindow
+
+        if self._dm_overlay is None:
+            self._dm_overlay = DanmakuOverlayWindow(None)
+            self._dm_overlay.closed.connect(self._on_dm_overlay_closed)
+        if self._dm_overlay.isVisible():
+            self._dm_overlay.hide()
+            self.toggle_dm_overlay_btn.setText("打开桌面弹幕姬")
+        else:
+            self._dm_overlay.set_click_through(False)
+            self._dm_overlay.show()
+            self._dm_overlay.raise_()
+            self.toggle_dm_overlay_btn.setText("关闭桌面弹幕姬")
+            self._dm_overlay.add_test_messages()
+
+    def _on_dm_overlay_closed(self) -> None:
+        if hasattr(self, "toggle_dm_overlay_btn"):
+            self.toggle_dm_overlay_btn.setText("打开桌面弹幕姬")
+
+    def _copy_danmaku_overlay_url(self) -> None:
+        try:
+            base = self.service.obs_overlay_url()
+        except Exception:
+            base = ""
+        if not base:
+            base = f"http://{self.store.config.obs_host}:{self.store.config.obs_port}/overlay"
+        url = base[: -len("/overlay")] + "/danmaku" if base.endswith("/overlay") else base.rstrip("/") + "/danmaku"
+        QGuiApplication.clipboard().setText(url)
+        self.statusBar().showMessage(f"已复制弹幕姬网页源地址：{url}", 5000)
 
     def _on_login_status(self, payload: dict) -> None:
         self._refresh_login_ui(payload)
@@ -750,8 +809,7 @@ class MainWindow(QMainWindow):
         uname = self.test_name_edit.text().strip() or "测试观众"
         uid = "test_" + str(abs(hash(uname)) % 100000)
         msg = DanmakuMessage(uid=uid, uname=uname, msg=msg_text)
-        self._on_danmaku_message(msg)
-        self.service.handle_danmaku_message(msg)
+        self.service._on_bili_message(msg)
 
     def _quick_command(self, command: str) -> None:
         self.test_msg_edit.setText(command)
@@ -948,6 +1006,12 @@ class MainWindow(QMainWindow):
             pass
         try:
             self.about_page.shutdown()
+        except Exception:
+            pass
+        try:
+            if self._dm_overlay is not None:
+                self._dm_overlay.close()
+                self._dm_overlay = None
         except Exception:
             pass
         try:

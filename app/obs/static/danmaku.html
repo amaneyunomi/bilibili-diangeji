@@ -1,0 +1,965 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bilibili 弹幕姬</title>
+<style>
+  :root {
+    --dm-font-size: 18px;
+    --dm-name: #ffe27a;
+    --dm-vip: #9fe8ff;
+  }
+
+  * {
+    box-sizing: border-box;
+  }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    background: transparent;
+    overflow: hidden;
+  }
+
+  body {
+    font-family: "Microsoft YaHei UI", "Microsoft YaHei", "PingFang SC", "Noto Sans SC", "Segoe UI", sans-serif;
+    color: #ffffff;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+    user-select: none;
+    pointer-events: none;
+  }
+
+  .danmaku-stage {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    align-items: stretch;
+    gap: 6px;
+    overflow: hidden;
+    pointer-events: none;
+  }
+
+  .dm-item {
+    flex: 0 0 auto;
+    min-width: 0;
+    padding: 8px 11px;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 10px;
+    background: rgba(15, 17, 25, 0.76);
+    box-shadow: 0 5px 16px rgba(0, 0, 0, 0.34), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+    -webkit-backdrop-filter: blur(8px);
+    backdrop-filter: blur(8px);
+    font-size: var(--dm-font-size);
+    line-height: 1.48;
+    color: #ffffff;
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.7);
+    word-break: break-word;
+    overflow-wrap: anywhere;
+    transform-origin: center bottom;
+    animation: dm-in 0.24s cubic-bezier(0.2, 0.85, 0.3, 1.05) both;
+  }
+
+  .dm-item.is-history {
+    animation: none;
+  }
+
+  .dm-item.is-leaving {
+    animation: dm-out 0.36s ease forwards;
+  }
+
+  .dm-normal {
+    border-left: 3px solid rgba(255, 216, 92, 0.88);
+    padding-left: 9px;
+  }
+
+  .dm-content {
+    min-width: 0;
+    line-height: 1.55;
+  }
+
+  .dm-medal,
+  .dm-badge,
+  .dm-level {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    vertical-align: middle;
+    margin-right: 4px;
+    padding: 1px 6px;
+    border-radius: 5px;
+    font-size: 0.68em;
+    font-weight: 700;
+    line-height: 1.35;
+    letter-spacing: 0.1px;
+    white-space: nowrap;
+    text-shadow: 0 1px 1px rgba(0, 0, 0, 0.38);
+  }
+
+  .dm-medal {
+    background: linear-gradient(135deg, #f58ab0, #d94f87);
+    border: 1px solid rgba(255, 255, 255, 0.24);
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.24);
+  }
+
+  .dm-medal.has-color {
+    border-color: rgba(255, 255, 255, 0.28);
+  }
+
+  .dm-badge {
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.24);
+  }
+
+  .dm-badge-admin {
+    background: linear-gradient(135deg, #ffa24f, #e56b1e);
+    color: #ffffff;
+  }
+
+  .dm-badge-manager {
+    background: linear-gradient(135deg, #7d879d, #596276);
+    color: #ffffff;
+  }
+
+  .dm-badge-guard-1 {
+    background: linear-gradient(135deg, #ff7378, #d82f3d);
+    color: #ffffff;
+  }
+
+  .dm-badge-guard-2 {
+    background: linear-gradient(135deg, #d09aff, #9252e6);
+    color: #ffffff;
+  }
+
+  .dm-badge-guard-3 {
+    background: linear-gradient(135deg, #75bfff, #3d7de0);
+    color: #ffffff;
+  }
+
+  .dm-badge-vip {
+    background: linear-gradient(135deg, #42c8f5, #238bd8);
+    color: #ffffff;
+  }
+
+  .dm-level {
+    background: rgba(255, 255, 255, 0.12);
+    border: 1px solid rgba(255, 255, 255, 0.15);
+    color: rgba(255, 255, 255, 0.86);
+    font-weight: 600;
+  }
+
+  .dm-user {
+    display: inline;
+    vertical-align: middle;
+    margin-right: 2px;
+    color: var(--dm-name);
+    font-weight: 700;
+  }
+
+  .dm-user.is-vip-user {
+    color: var(--dm-vip);
+  }
+
+  .dm-sep {
+    display: inline;
+    margin-right: 4px;
+    color: rgba(255, 255, 255, 0.68);
+  }
+
+  .dm-text {
+    display: inline;
+    vertical-align: middle;
+    color: #ffffff;
+    white-space: pre-wrap;
+  }
+
+  .dm-identity {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 5px;
+    max-width: 100%;
+    vertical-align: middle;
+  }
+
+  .dm-identity > * {
+    margin-right: 0;
+  }
+
+  .dm-super-chat {
+    padding: 10px 12px;
+    border: 1px solid rgba(255, 215, 130, 0.78);
+    background:
+      radial-gradient(circle at 100% 0%, rgba(255, 219, 130, 0.3), transparent 48%),
+      linear-gradient(135deg, rgba(224, 85, 18, 0.94), rgba(164, 42, 22, 0.92));
+    box-shadow: 0 8px 22px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.2);
+  }
+
+  .dm-sc-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 8px;
+    min-width: 0;
+  }
+
+  .dm-sc-price {
+    display: inline-flex;
+    align-items: center;
+    flex: 0 0 auto;
+    padding: 1px 7px;
+    border-radius: 6px;
+    background: rgba(255, 248, 219, 0.94);
+    color: #9e2d0c;
+    font-size: 0.78em;
+    font-weight: 800;
+    line-height: 1.45;
+    text-shadow: none;
+    box-shadow: 0 2px 7px rgba(0, 0, 0, 0.22);
+  }
+
+  .dm-sc-body {
+    margin-top: 6px;
+    padding-top: 6px;
+    border-top: 1px solid rgba(255, 255, 255, 0.25);
+    color: #ffffff;
+    font-weight: 700;
+    white-space: pre-wrap;
+    word-break: break-word;
+    overflow-wrap: anywhere;
+  }
+
+  .dm-gift {
+    border-left: 3px solid #62d8ff;
+    background:
+      linear-gradient(90deg, rgba(26, 79, 101, 0.82), rgba(18, 24, 35, 0.78) 58%);
+    padding-left: 9px;
+  }
+
+  .dm-gift-name {
+    color: #8eeaff;
+    font-weight: 700;
+  }
+
+  .dm-gift-count {
+    color: #ffe58d;
+    font-weight: 800;
+  }
+
+  .dm-gift-price {
+    color: #ffd46b;
+    font-weight: 700;
+  }
+
+  .dm-guard {
+    border-left: 3px solid #ffd166;
+    background:
+      radial-gradient(circle at 100% 0%, rgba(255, 213, 102, 0.18), transparent 48%),
+      linear-gradient(90deg, rgba(96, 68, 15, 0.86), rgba(25, 23, 20, 0.8) 62%);
+    padding-left: 9px;
+  }
+
+  .dm-guard-name {
+    color: #ffe08a;
+    font-weight: 800;
+  }
+
+  .dm-activity {
+    align-self: flex-start;
+    max-width: 100%;
+    padding: 4px 10px;
+    border-radius: 999px;
+    border-color: rgba(255, 255, 255, 0.09);
+    background: rgba(14, 16, 24, 0.54);
+    box-shadow: 0 3px 10px rgba(0, 0, 0, 0.24);
+    color: rgba(255, 255, 255, 0.88);
+    font-size: 0.78em;
+    line-height: 1.45;
+  }
+
+  @keyframes dm-in {
+    from {
+      opacity: 0;
+      transform: translateY(10px) scale(0.985);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
+  }
+
+  @keyframes dm-out {
+    from {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
+    to {
+      opacity: 0;
+      transform: translateY(-6px) scale(0.985);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .dm-item,
+    .dm-item.is-leaving {
+      animation-duration: 0.01ms !important;
+    }
+  }
+</style>
+</head>
+<body>
+<main class="danmaku-stage" id="danmakuStage" aria-live="polite"></main>
+<script>
+(function () {
+  "use strict";
+
+  var GUARD_LABELS = { 1: "总督", 2: "提督", 3: "舰长" };
+  var GUARD_CLASSES = { 1: "dm-badge-guard-1", 2: "dm-badge-guard-2", 3: "dm-badge-guard-3" };
+  var KIND_ALIASES = {
+    superchat: "super_chat",
+    guard_buy: "guard",
+    captain: "guard",
+    entry: "enter",
+    join: "enter",
+    followed: "follow",
+    chat: "danmaku",
+    normal: "danmaku"
+  };
+  var REMOVE_ANIMATION_MS = 360;
+  var GIFT_MERGE_MS = 3000;
+
+  var params = new URLSearchParams(window.location.search);
+  var stage = document.getElementById("danmakuStage");
+
+  function queryInt(name, fallback, min, max) {
+    var raw = params.get(name);
+    if (raw === null || raw === "") {
+      return fallback;
+    }
+    var value = parseInt(raw, 10);
+    if (!isFinite(value)) {
+      return fallback;
+    }
+    return Math.min(max, Math.max(min, value));
+  }
+
+  function queryNumber(name, fallback, min, max) {
+    var raw = params.get(name);
+    if (raw === null || raw === "") {
+      return fallback;
+    }
+    var value = Number(raw);
+    if (!isFinite(value)) {
+      return fallback;
+    }
+    return Math.min(max, Math.max(min, value));
+  }
+
+  function queryBool(name, fallback) {
+    var raw = params.get(name);
+    if (raw === null) {
+      return fallback;
+    }
+    raw = String(raw).trim().toLowerCase();
+    if (raw === "1" || raw === "true" || raw === "yes" || raw === "on") {
+      return true;
+    }
+    if (raw === "0" || raw === "false" || raw === "no" || raw === "off") {
+      return false;
+    }
+    return fallback;
+  }
+
+  var fontSize = queryInt("font", 18, 10, 48);
+  var maxItems = queryInt("max", 12, 1, 50);
+  var durationSec = queryNumber("duration", 30, 0, 86400);
+  var showEnter = queryBool("showenter", false);
+  var showFollow = queryBool("showfollow", false);
+  var showGift = queryBool("showgift", true);
+  var giftMin = queryNumber("giftmin", 0, 0, 1000000000);
+  document.documentElement.style.setProperty("--dm-font-size", fontSize + "px");
+
+  var entries = [];
+  var giftGroups = Object.create(null);
+  var seenKeys = Object.create(null);
+  var seenOrder = [];
+  var eventSource = null;
+  var reconnectTimer = null;
+  var everOpened = false;
+
+  function toText(value) {
+    if (value === null || value === undefined) {
+      return "";
+    }
+    return String(value);
+  }
+
+  function toNonNegativeNumber(value) {
+    var number = Number(value);
+    if (!isFinite(number) || number < 0) {
+      return 0;
+    }
+    return number;
+  }
+
+  function toNonNegativeInt(value) {
+    return Math.floor(toNonNegativeNumber(value));
+  }
+
+  function safeHexColor(value) {
+    var text = toText(value).trim().toLowerCase();
+    if (/^#(?:[0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})$/.test(text)) {
+      return text;
+    }
+    return "";
+  }
+
+  function makeNode(tagName, className, text) {
+    var node = document.createElement(tagName);
+    if (className) {
+      node.className = className;
+    }
+    if (text !== undefined && text !== null) {
+      node.textContent = toText(text);
+    }
+    return node;
+  }
+
+  function timestampMs(value) {
+    var number = Number(value);
+    if (!isFinite(number) || number <= 0) {
+      return Date.now();
+    }
+    return number > 1000000000000 ? number : number * 1000;
+  }
+
+  function normalizeData(raw) {
+    if (!raw || typeof raw !== "object") {
+      return null;
+    }
+    var kind = toText(raw.kind).trim().toLowerCase().replace(/-/g, "_") || "danmaku";
+    if (KIND_ALIASES[kind]) {
+      kind = KIND_ALIASES[kind];
+    }
+    var guardLevel = toNonNegativeInt(raw.guard_level);
+    if (guardLevel < 1 || guardLevel > 3) {
+      guardLevel = 0;
+    }
+    var uname = toText(raw.uname);
+    var giftName = toText(raw.gift_name);
+    return {
+      uid: toText(raw.uid),
+      uname: uname,
+      msg: toText(raw.msg),
+      isAdmin: !!raw.is_admin,
+      isRoomAdmin: !!raw.is_room_admin,
+      isVip: !!raw.is_vip,
+      timestamp: toNonNegativeNumber(raw.timestamp),
+      kind: kind,
+      price: toNonNegativeNumber(raw.price),
+      giftNum: toNonNegativeInt(raw.gift_num),
+      giftName: giftName,
+      guardLevel: guardLevel,
+      medalName: toText(raw.medal_name),
+      medalLevel: toNonNegativeInt(raw.medal_level),
+      medalColor: safeHexColor(raw.medal_color),
+      userLevel: toNonNegativeInt(raw.user_level),
+      color: safeHexColor(raw.color)
+    };
+  }
+
+  function shouldShow(data) {
+    if (data.kind === "danmaku") {
+      return data.msg.trim().length > 0;
+    }
+    if (data.kind === "gift") {
+      return showGift && data.price >= giftMin;
+    }
+    if (data.kind === "super_chat" || data.kind === "guard") {
+      return true;
+    }
+    if (data.kind === "enter") {
+      return showEnter;
+    }
+    if (data.kind === "follow") {
+      return showFollow;
+    }
+    return false;
+  }
+
+  function messageKey(data) {
+    return [
+      data.kind,
+      data.uid,
+      data.uname,
+      data.timestamp,
+      data.msg,
+      data.giftName,
+      data.giftNum,
+      data.price,
+      data.guardLevel
+    ].join("\u001f");
+  }
+
+  function rememberSeen(key) {
+    if (seenKeys[key] !== undefined) {
+      return false;
+    }
+    seenKeys[key] = true;
+    seenOrder.push(key);
+    if (seenOrder.length > 800) {
+      var oldest = seenOrder.shift();
+      if (oldest && seenKeys[oldest] !== undefined) {
+        delete seenKeys[oldest];
+      }
+    }
+    return true;
+  }
+
+  function formatPrice(value) {
+    var number = toNonNegativeNumber(value);
+    if (number <= 0) {
+      return "0";
+    }
+    if (Math.abs(number - Math.round(number)) < 0.005) {
+      return String(Math.round(number));
+    }
+    return number.toFixed(2);
+  }
+
+  function contrastTextColor(hex) {
+    var value = hex.replace("#", "");
+    if (value.length === 3 || value.length === 4) {
+      value = value.charAt(0) + value.charAt(0) +
+        value.charAt(1) + value.charAt(1) +
+        value.charAt(2) + value.charAt(2);
+    } else {
+      value = value.slice(0, 6);
+    }
+    var red = parseInt(value.slice(0, 2), 16);
+    var green = parseInt(value.slice(2, 4), 16);
+    var blue = parseInt(value.slice(4, 6), 16);
+    var brightness = red * 0.299 + green * 0.587 + blue * 0.114;
+    return brightness > 164 ? "#261b1f" : "#ffffff";
+  }
+
+  function createMedal(data) {
+    if (!data.medalName) {
+      return null;
+    }
+    var prefix = data.medalLevel > 0 ? ("Lv." + data.medalLevel + " ") : "";
+    var medal = makeNode("span", "dm-medal", prefix + data.medalName);
+    if (data.medalColor) {
+      medal.classList.add("has-color");
+      medal.style.background = data.medalColor;
+      medal.style.color = contrastTextColor(data.medalColor);
+    }
+    return medal;
+  }
+
+  function createIdentityBadge(data) {
+    if (data.isRoomAdmin) {
+      return makeNode("span", "dm-badge dm-badge-admin", "房管");
+    }
+    if (data.guardLevel >= 1 && data.guardLevel <= 3) {
+      return makeNode(
+        "span",
+        "dm-badge " + GUARD_CLASSES[data.guardLevel],
+        GUARD_LABELS[data.guardLevel]
+      );
+    }
+    if (data.isAdmin) {
+      return makeNode("span", "dm-badge dm-badge-manager", "管理");
+    }
+    return null;
+  }
+
+  function appendUserIdentity(parent, data) {
+    var medal = createMedal(data);
+    if (medal) {
+      parent.appendChild(medal);
+    }
+    var badge = createIdentityBadge(data);
+    if (badge) {
+      parent.appendChild(badge);
+    }
+    if (data.userLevel > 0) {
+      parent.appendChild(makeNode("span", "dm-level", "UL " + data.userLevel));
+    }
+    if (data.isVip) {
+      parent.appendChild(makeNode("span", "dm-badge dm-badge-vip", "VIP"));
+    }
+    var userName = data.uname || "匿名用户";
+    var user = makeNode("span", "dm-user", userName);
+    if (data.isVip) {
+      user.classList.add("is-vip-user");
+    }
+    parent.appendChild(user);
+  }
+
+  function createNormalEntry(data) {
+    var item = makeNode("div", "dm-item dm-normal");
+    var content = makeNode("div", "dm-content");
+    appendUserIdentity(content, data);
+    content.appendChild(makeNode("span", "dm-sep", ":"));
+    var message = makeNode("span", "dm-text", data.msg);
+    if (data.color) {
+      message.style.color = data.color;
+    }
+    content.appendChild(message);
+    item.appendChild(content);
+    return { el: item, kind: "danmaku" };
+  }
+
+  function createSuperChatEntry(data) {
+    var item = makeNode("div", "dm-item dm-super-chat");
+    var head = makeNode("div", "dm-sc-head");
+    var priceText = data.price > 0 ? ("¥" + formatPrice(data.price)) : "醒目留言";
+    head.appendChild(makeNode("span", "dm-sc-price", priceText));
+    var identity = makeNode("span", "dm-identity");
+    appendUserIdentity(identity, data);
+    head.appendChild(identity);
+    item.appendChild(head);
+    item.appendChild(makeNode("div", "dm-sc-body", data.msg));
+    return { el: item, kind: "super_chat" };
+  }
+
+  function giftKey(data) {
+    return [data.uid, data.uname, data.giftName].join("\u001f");
+  }
+
+  function createGiftEntry(data, eventAt) {
+    var count = data.giftNum > 0 ? data.giftNum : 1;
+    var item = makeNode("div", "dm-item dm-gift");
+    var content = makeNode("div", "dm-content");
+    var identity = makeNode("span", "dm-identity");
+    appendUserIdentity(identity, data);
+    content.appendChild(identity);
+    content.appendChild(makeNode("span", "dm-gift-word", " 投喂了 "));
+    content.appendChild(makeNode("span", "dm-gift-name", data.giftName || "礼物"));
+    var countNode = makeNode("span", "dm-gift-count", " ×" + count);
+    content.appendChild(countNode);
+    var priceNode = null;
+    if (data.price > 0) {
+      priceNode = makeNode("span", "dm-gift-price", " ¥" + formatPrice(data.price));
+      content.appendChild(priceNode);
+    }
+    item.appendChild(content);
+    return {
+      el: item,
+      kind: "gift",
+      giftKey: giftKey(data),
+      contentNode: content,
+      countNode: countNode,
+      priceNode: priceNode,
+      giftCount: count,
+      giftPrice: data.price,
+      lastGiftAt: eventAt
+    };
+  }
+
+  function mergeGiftEntry(entry, data, eventAt) {
+    if (!entry || entry.removing || !entry.el.isConnected) {
+      return false;
+    }
+    var delta = eventAt - entry.lastGiftAt;
+    if (delta < 0 || delta > GIFT_MERGE_MS) {
+      return false;
+    }
+    var addCount = data.giftNum > 0 ? data.giftNum : 1;
+    entry.giftCount += addCount;
+    entry.countNode.textContent = " ×" + entry.giftCount;
+    if (data.price > 0) {
+      entry.giftPrice += data.price;
+      if (!entry.priceNode) {
+        entry.priceNode = makeNode("span", "dm-gift-price", "");
+        entry.contentNode.appendChild(entry.priceNode);
+      }
+      entry.priceNode.textContent = " ¥" + formatPrice(entry.giftPrice);
+    }
+    entry.lastGiftAt = eventAt;
+    scheduleExpire(entry);
+    return true;
+  }
+
+  function createGuardEntry(data) {
+    var count = data.giftNum > 0 ? data.giftNum : 1;
+    var guardName = GUARD_LABELS[data.guardLevel] || data.giftName || "大航海";
+    var item = makeNode("div", "dm-item dm-guard");
+    var content = makeNode("div", "dm-content");
+    content.appendChild(makeNode("span", "dm-guard-word", "恭喜 "));
+    var identity = makeNode("span", "dm-identity");
+    appendUserIdentity(identity, data);
+    content.appendChild(identity);
+    content.appendChild(makeNode("span", "dm-guard-word", " 开通 "));
+    content.appendChild(makeNode("span", "dm-guard-name", guardName));
+    content.appendChild(makeNode("span", "dm-guard-name", " ×" + count));
+    if (data.price > 0) {
+      content.appendChild(makeNode("span", "dm-gift-price", " ¥" + formatPrice(data.price)));
+    }
+    item.appendChild(content);
+    return { el: item, kind: "guard" };
+  }
+
+  function createActivityEntry(data) {
+    var userName = data.uname || "匿名用户";
+    var text = data.kind === "follow"
+      ? (userName + " 关注了直播间")
+      : ("欢迎 " + userName + " 进入直播间");
+    var item = makeNode("div", "dm-item dm-activity", text);
+    return { el: item, kind: data.kind };
+  }
+
+  function createEntry(data, eventAt) {
+    if (data.kind === "danmaku") {
+      return createNormalEntry(data);
+    }
+    if (data.kind === "super_chat") {
+      return createSuperChatEntry(data);
+    }
+    if (data.kind === "gift") {
+      return createGiftEntry(data, eventAt);
+    }
+    if (data.kind === "guard") {
+      return createGuardEntry(data);
+    }
+    if (data.kind === "enter" || data.kind === "follow") {
+      return createActivityEntry(data);
+    }
+    return null;
+  }
+
+  function clearEntryTimers(entry) {
+    if (entry.expireTimer !== null) {
+      window.clearTimeout(entry.expireTimer);
+      entry.expireTimer = null;
+    }
+    if (entry.removeTimer !== null) {
+      window.clearTimeout(entry.removeTimer);
+      entry.removeTimer = null;
+    }
+  }
+
+  function detachEntry(entry) {
+    clearEntryTimers(entry);
+    var index = entries.indexOf(entry);
+    if (index >= 0) {
+      entries.splice(index, 1);
+    }
+    if (entry.el.parentNode) {
+      entry.el.parentNode.removeChild(entry.el);
+    }
+    if (entry.giftKey && giftGroups[entry.giftKey] === entry) {
+      delete giftGroups[entry.giftKey];
+    }
+  }
+
+  function removeEntry(entry, immediate) {
+    if (!entry) {
+      return;
+    }
+    if (entry.removing) {
+      if (immediate) {
+        detachEntry(entry);
+      }
+      return;
+    }
+    entry.removing = true;
+    clearEntryTimers(entry);
+    if (immediate) {
+      detachEntry(entry);
+      return;
+    }
+    entry.el.classList.add("is-leaving");
+    entry.removeTimer = window.setTimeout(function () {
+      detachEntry(entry);
+    }, REMOVE_ANIMATION_MS);
+  }
+
+  function scheduleExpire(entry) {
+    if (entry.expireTimer !== null) {
+      window.clearTimeout(entry.expireTimer);
+      entry.expireTimer = null;
+    }
+    if (durationSec <= 0) {
+      return;
+    }
+    entry.expireTimer = window.setTimeout(function () {
+      if (entry.removing || !entry.el.isConnected) {
+        return;
+      }
+      removeEntry(entry, false);
+    }, durationSec * 1000);
+  }
+
+  function contentExceedsStage() {
+    if (stage.clientHeight <= 0) {
+      return false;
+    }
+    var style = window.getComputedStyle(stage);
+    var paddingTop = parseFloat(style.paddingTop) || 0;
+    var paddingBottom = parseFloat(style.paddingBottom) || 0;
+    var gap = parseFloat(style.rowGap || style.gap) || 0;
+    var available = stage.clientHeight - paddingTop - paddingBottom;
+    var total = 0;
+    for (var index = 0; index < entries.length; index += 1) {
+      total += entries[index].el.offsetHeight;
+    }
+    if (entries.length > 1) {
+      total += gap * (entries.length - 1);
+    }
+    return total > available + 1;
+  }
+
+  function appendEntry(entry, options) {
+    entry.removing = false;
+    entry.expireTimer = null;
+    entry.removeTimer = null;
+    if (options && options.fromHistory) {
+      entry.el.classList.add("is-history");
+    }
+    entries.push(entry);
+    stage.appendChild(entry.el);
+    if (entry.kind === "gift" && entry.giftKey) {
+      giftGroups[entry.giftKey] = entry;
+    }
+    while (entries.length > maxItems) {
+      removeEntry(entries[0], true);
+    }
+    while (entries.length > 1 && contentExceedsStage()) {
+      removeEntry(entries[0], true);
+    }
+    scheduleExpire(entry);
+    return entry;
+  }
+
+  function renderDanmaku(raw, options) {
+    var data = normalizeData(raw);
+    if (!data || !shouldShow(data)) {
+      return;
+    }
+    var key = messageKey(data);
+    if (!rememberSeen(key)) {
+      return;
+    }
+    var eventAt = timestampMs(data.timestamp);
+    if (data.kind === "gift") {
+      var mergeKey = giftKey(data);
+      if (mergeGiftEntry(giftGroups[mergeKey], data, eventAt)) {
+        return;
+      }
+    }
+    var entry = createEntry(data, eventAt);
+    if (entry) {
+      appendEntry(entry, options || {});
+    }
+  }
+
+  function loadHistory() {
+    if (typeof window.fetch !== "function") {
+      return;
+    }
+    window.fetch("/api/danmaku", { cache: "no-store" })
+      .then(function (response) {
+        if (!response.ok) {
+          throw new Error("bad status");
+        }
+        return response.json();
+      })
+      .then(function (payload) {
+        if (!payload || !Array.isArray(payload.items)) {
+          return;
+        }
+        for (var index = 0; index < payload.items.length; index += 1) {
+          renderDanmaku(payload.items[index], { fromHistory: true });
+        }
+      })
+      .catch(function () {
+        /* ignore transient history fetch failure */
+      });
+  }
+
+  function scheduleReconnect() {
+    if (reconnectTimer !== null) {
+      return;
+    }
+    reconnectTimer = window.setTimeout(function () {
+      reconnectTimer = null;
+      connectEvents();
+    }, 1500);
+  }
+
+  function connectEvents() {
+    if (typeof window.EventSource !== "function") {
+      window.setInterval(loadHistory, 2000);
+      return;
+    }
+    if (eventSource) {
+      try {
+        eventSource.close();
+      } catch (error) {
+        /* ignore */
+      }
+      eventSource = null;
+    }
+    var source;
+    try {
+      source = new EventSource("/events");
+    } catch (error) {
+      scheduleReconnect();
+      return;
+    }
+    eventSource = source;
+    source.onopen = function () {
+      if (eventSource !== source) {
+        return;
+      }
+      if (everOpened) {
+        loadHistory();
+      }
+      everOpened = true;
+    };
+    source.onmessage = function (event) {
+      if (eventSource !== source) {
+        return;
+      }
+      var payload;
+      try {
+        payload = JSON.parse(event.data);
+      } catch (error) {
+        return;
+      }
+      if (payload && payload.type === "danmaku") {
+        renderDanmaku(payload.data, { fromHistory: false });
+      }
+    };
+    source.onerror = function () {
+      if (eventSource !== source) {
+        return;
+      }
+      if (source.readyState === 2) {
+        try {
+          source.close();
+        } catch (error) {
+          /* ignore */
+        }
+        eventSource = null;
+        scheduleReconnect();
+      }
+    };
+  }
+
+  loadHistory();
+  connectEvents();
+})();
+</script>
+</body>
+</html>
