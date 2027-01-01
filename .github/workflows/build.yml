@@ -72,15 +72,8 @@ jobs:
                   if (Test-Path $doc) { Copy-Item $doc $dir -Force }
               }
           }
-          foreach ($script in @("scripts/update_legacy.ps1", "scripts/update_legacy.bat")) {
-              if (Test-Path $script) {
-                  Copy-Item $script "dist" -Force
-                  Copy-Item $script "dist/BiliOrderSong" -Force
-              }
-          }
 
           python -c "import shutil; shutil.make_archive('dist/BiliOrderSong-win64', 'zip', 'dist/BiliOrderSong')"
-          python -c "import zipfile; z=zipfile.ZipFile('dist/legacy-updater.zip', 'w', zipfile.ZIP_DEFLATED); z.write('scripts/update_legacy.ps1', 'update_legacy.ps1'); z.write('scripts/update_legacy.bat', 'update_legacy.bat'); z.close()"
 
       - name: 上传构建产物到 Actions（每次构建保留）
         uses: actions/upload-artifact@v4
@@ -89,7 +82,6 @@ jobs:
           path: |
             dist/BiliOrderSong-Portable.exe
             dist/BiliOrderSong-win64.zip
-            dist/legacy-updater.zip
           retention-days: 14
 
       - name: 上传到 GitHub Release（打 v* 标签时自动执行）
@@ -110,4 +102,4 @@ jobs:
           if ($LASTEXITCODE -ne 0) {
               gh release create $tag --repo "${{ github.repository }}" --title $tag --notes "自动构建发布版本 $tag"
           }
-          gh release upload $tag dist/BiliOrderSong-Portable.exe dist/BiliOrderSong-win64.zip dist/legacy-updater.zip --repo "${{ github.repository }}" --clobber
+          gh release upload $tag dist/BiliOrderSong-Portable.exe dist/BiliOrderSong-win64.zip --repo "${{ github.repository }}" --clobber
