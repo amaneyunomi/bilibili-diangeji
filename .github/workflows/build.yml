@@ -58,7 +58,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: 启动自检并整理发布包
-        shell: powershell
+        shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
           foreach ($exe in @("dist/BiliOrderSong-Portable.exe", "dist/BiliOrderSong/BiliOrderSong.exe")) {
@@ -79,8 +79,8 @@ jobs:
               }
           }
 
-          Compress-Archive -Path "dist/BiliOrderSong/*" -DestinationPath "dist/BiliOrderSong-win64.zip" -Force
-          Compress-Archive -Path "scripts/update_legacy.ps1", "scripts/update_legacy.bat" -DestinationPath "dist/legacy-updater.zip" -Force
+          python -c "import shutil; shutil.make_archive('dist/BiliOrderSong-win64', 'zip', 'dist/BiliOrderSong')"
+          python -c "import zipfile; z=zipfile.ZipFile('dist/legacy-updater.zip', 'w', zipfile.ZIP_DEFLATED); z.write('scripts/update_legacy.ps1', 'update_legacy.ps1'); z.write('scripts/update_legacy.bat', 'update_legacy.bat'); z.close()"
 
       - name: 上传构建产物到 Actions（每次构建保留）
         uses: actions/upload-artifact@v4
@@ -94,7 +94,7 @@ jobs:
 
       - name: 上传到 GitHub Release（打 v* 标签时自动执行）
         if: startsWith(github.ref, 'refs/tags/') || (github.event_name == 'workflow_dispatch' && inputs.create_release)
-        shell: powershell
+        shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
