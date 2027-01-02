@@ -2,6 +2,7 @@
   <Folder Name="/src/">
     <Project Path="src/BiliOrderSong.Core/BiliOrderSong.Core.csproj" />
     <Project Path="src/BiliOrderSong/BiliOrderSong.csproj" />
+    <Project Path="src/BiliOrderSongUpdater/BiliOrderSongUpdater.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/BiliOrderSong.Tests/BiliOrderSong.Tests.csproj" />

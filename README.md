@@ -76,4 +76,11 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build_dotnet.ps1
 
 支持自动更新的旧版客户端会在检查更新时发现 `versionCode` 更高的新版本，下载 zip 或便携 exe 后自动关闭程序、合并文件并重启，旧 Python 运行库目录 `_internal` 会被自动清理。
 
-不支持自动更新的旧版，可使用 `scripts/update_legacy.bat`（需与同目录的 `update_legacy.ps1` 一起使用）从最新 Release 拉取发行版压缩包合并升级。
+不支持自动更新的 Python 旧版，使用独立更新程序 `BiliOrderSongUpdater.exe` 升级到当前最新的 .NET 10 架构（无需 PowerShell、批处理或 Python 环境）：
+
+1. 从最新 Release 的附件中单独下载 `BiliOrderSongUpdater.exe`（它是一次性升级工具，不占主程序压缩包体积）。
+2. 双击运行，程序会自动查找旧版安装目录；若未找到可点击「浏览」手动选择包含旧 `BiliOrderSong.exe` 或 `BiliOrderSong-Portable.exe` 的目录。
+3. 点击「开始升级」：更新程序会自动关闭正在运行的旧程序，通过当前选择的更新源下载最新 Release 压缩包并合并覆盖到旧目录，清理旧 Python `_internal` 运行库，备份旧单文件便携版，更新快捷方式后自动启动新版。
+4. 配置与登录状态（保存在 `%APPDATA%\BiliOrderSong`）完全不受影响。
+
+命令行静默用法：`BiliOrderSongUpdater.exe --silent --dir "D:\旧版目录" --mirror "自动选择" [--norestart]`。

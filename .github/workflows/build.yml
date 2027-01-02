@@ -56,6 +56,7 @@ jobs:
           path: |
             dist/BiliOrderSong-Portable.exe
             dist/BiliOrderSong-win64.zip
+            dist/BiliOrderSongUpdater.exe
             dist/version.json
           retention-days: 14
 
@@ -70,5 +71,5 @@ jobs:
           if ("${{ github.event.inputs.release_tag }}") { $tag = "${{ github.event.inputs.release_tag }}" }
           gh release view $tag --repo "${{ github.repository }}"
           if ($LASTEXITCODE -ne 0) { throw "Release $tag 不存在，请先创建 Release" }
-          gh release upload $tag dist/BiliOrderSong-Portable.exe dist/BiliOrderSong-win64.zip dist/version.json --repo "${{ github.repository }}" --clobber
+          gh release upload $tag dist/BiliOrderSong-Portable.exe dist/BiliOrderSong-win64.zip dist/BiliOrderSongUpdater.exe dist/version.json --repo "${{ github.repository }}" --clobber
           if ($LASTEXITCODE -ne 0) { throw "上传 Release 资产失败" }

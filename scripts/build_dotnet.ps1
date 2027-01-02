@@ -39,6 +39,16 @@ foreach ($doc in @("快速使用说明.txt", "进阶使用说明.md")) {
     if (Test-Path $doc) { Copy-Item $doc $folderOut -Force }
 }
 
+Write-Host "==> 发布独立更新程序 (BiliOrderSongUpdater.exe)" -ForegroundColor Cyan
+$updaterOut = Join-Path $publishDir "updater"
+dotnet publish src/BiliOrderSongUpdater/BiliOrderSongUpdater.csproj -c $Configuration -r win-x64 --self-contained true `
+    -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true `
+    -p:IncludeNativeLibrariesForSelfExtract=true `
+    -p:DebugType=none -p:DebugSymbols=false `
+    -o $updaterOut
+if ($LASTEXITCODE -ne 0) { throw "更新程序发布失败" }
+Copy-Item (Join-Path $updaterOut "BiliOrderSongUpdater.exe") (Join-Path $root "dist/BiliOrderSongUpdater.exe") -Force
+
 $zipPath = Join-Path $root "dist/BiliOrderSong-win64.zip"
 $pyCode = @"
 import os, zipfile
@@ -83,3 +93,10 @@ foreach ($exe in @("dist/BiliOrderSong-Portable.exe", "dist/BiliOrderSong/BiliOr
 }
 
 Get-ChildItem "dist/BiliOrderSong-Portable.exe", "dist/BiliOrderSong-win64.zip", "dist/version.json" | Select-Object Name, @{N="MB";E={[math]::Round($_.Length/1MB,2)}}
+
+$upProc = Start-Process -FilePath "dist/BiliOrderSongUpdater.exe" -ArgumentList "--selftest" -PassThru
+if (-not $upProc.WaitForExit(20000)) { $upProc.Kill(); throw "BiliOrderSongUpdater --selftest 超时" }
+if ($upProc.ExitCode -ne 0) { throw "BiliOrderSongUpdater --selftest 失败，退出码 $($upProc.ExitCode)" }
+Write-Host "  dist/BiliOrderSongUpdater.exe 自检通过" -ForegroundColor Green
+
+Get-ChildItem "dist/BiliOrderSong-Portable.exe", "dist/BiliOrderSong-win64.zip", "dist/BiliOrderSongUpdater.exe", "dist/version.json"
