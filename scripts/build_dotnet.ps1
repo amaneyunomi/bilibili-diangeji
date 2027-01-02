@@ -99,4 +99,19 @@ if (-not $upProc.WaitForExit(20000)) { $upProc.Kill(); throw "BiliOrderSongUpdat
 if ($upProc.ExitCode -ne 0) { throw "BiliOrderSongUpdater --selftest 失败，退出码 $($upProc.ExitCode)" }
 Write-Host "  dist/BiliOrderSongUpdater.exe 自检通过" -ForegroundColor Green
 
+$iscc = Join-Path $env:LOCALAPPDATA "Programs\Inno Setup 6\ISCC.exe"
+if (-not (Test-Path $iscc)) {
+    foreach ($c in @("${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe", "$env:ProgramFiles\Inno Setup 6\ISCC.exe")) {
+        if (Test-Path $c) { $iscc = $c; break }
+    }
+}
+if (Test-Path $iscc) {
+    Write-Host "==> 构建标准安装程序 (Inno Setup)" -ForegroundColor Cyan
+    & $iscc (Join-Path $root "installer\BiliOrderSong.iss") | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw "Inno Setup 安装包构建失败" }
+    Write-Host "  dist\BiliOrderSong-Setup-$versionText.exe 构建完成" -ForegroundColor Green
+} else {
+    Write-Host "未安装 Inno Setup 6，跳过标准安装包构建（可执行 winget install JRSoftware.InnoSetup）" -ForegroundColor Yellow
+}
+
 Get-ChildItem "dist/BiliOrderSong-Portable.exe", "dist/BiliOrderSong-win64.zip", "dist/BiliOrderSongUpdater.exe", "dist/version.json"
