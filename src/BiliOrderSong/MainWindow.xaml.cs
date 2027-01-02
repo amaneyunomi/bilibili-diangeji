@@ -158,22 +158,22 @@ public partial class MainWindow : Window
         if (ReferenceEquals(clicked, SettingsNavButton))
         {
             PageHost.Content = _settingsPage;
-            Title = "设置 - B站直播弹幕点歌助手";
+            Title = "设置 - bilibili主播助手";
         }
         else if (ReferenceEquals(clicked, DanmakuNavButton))
         {
             PageHost.Content = _danmakuPage;
-            Title = "弹幕 - B站直播弹幕点歌助手";
+            Title = "弹幕 - bilibili主播助手";
         }
         else if (ReferenceEquals(clicked, AboutNavButton))
         {
             PageHost.Content = _aboutPage;
-            Title = "关于软件 - B站直播弹幕点歌助手";
+            Title = "关于软件 - bilibili主播助手";
         }
         else
         {
             PageHost.Content = _consolePage;
-            Title = "点歌台 - B站直播弹幕点歌助手";
+            Title = "点歌台 - bilibili主播助手";
         }
     }
 

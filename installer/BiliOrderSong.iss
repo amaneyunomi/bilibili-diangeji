@@ -1,4 +1,4 @@
-﻿#define MyAppName "B站直播弹幕点歌助手"
+﻿#define MyAppName "bilibili主播助手"
 #define MyAppVersion "1.0.3"
 #define MyAppPublisher "amaneyunomi"
 #define MyAppURL "https://github.com/amaneyunomi/bilibili-diangeji"

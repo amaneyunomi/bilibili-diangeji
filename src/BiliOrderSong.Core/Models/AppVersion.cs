@@ -8,5 +8,5 @@ public static class AppVersion
     public const string RepoName = "bilibili-diangeji";
     public const string RepoUrl = $"https://github.com/{RepoOwner}/{RepoName}";
     public const string ReleasesUrl = RepoUrl + "/releases";
-    public const string DisplayName = "B站直播弹幕点歌助手";
+    public const string DisplayName = "bilibili主播助手";
 }

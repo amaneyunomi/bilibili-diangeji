@@ -24,7 +24,7 @@
                                        VerticalAlignment="Center"/>
                         </Border>
                         <StackPanel Margin="14,0,0,0" VerticalAlignment="Center">
-                            <TextBlock Text="B站直播弹幕点歌助手"
+                            <TextBlock Text="bilibili主播助手"
                                        FontSize="20"
                                        FontWeight="Bold"
                                        Foreground="{StaticResource TextBrush}"/>

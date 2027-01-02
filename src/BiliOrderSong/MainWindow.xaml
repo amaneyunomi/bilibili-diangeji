@@ -1,7 +1,7 @@
 <Window x:Class="BiliOrderSong.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="点歌台 - B站直播弹幕点歌助手"
+        Title="点歌台 - bilibili主播助手"
         Width="1000"
         Height="680"
         MinWidth="900"
@@ -40,7 +40,7 @@
                                    VerticalAlignment="Center"/>
                     </Border>
                     <StackPanel Margin="10,0,0,0" VerticalAlignment="Center">
-                        <TextBlock Text="B站弹幕点歌台"
+                        <TextBlock Text="bilibili主播助手"
                                    FontSize="15"
                                    FontWeight="Bold"
                                    Foreground="{StaticResource TextBrush}"/>
@@ -53,12 +53,12 @@
                             Style="{StaticResource NavButtonStyle}"
                             Tag="active"
                             Click="NavButton_Click"/>
-                    <Button x:Name="SettingsNavButton"
-                            Content="设置"
-                            Style="{StaticResource NavButtonStyle}"
-                            Click="NavButton_Click"/>
                     <Button x:Name="DanmakuNavButton"
                             Content="弹幕"
+                            Style="{StaticResource NavButtonStyle}"
+                            Click="NavButton_Click"/>
+                    <Button x:Name="SettingsNavButton"
+                            Content="设置"
                             Style="{StaticResource NavButtonStyle}"
                             Click="NavButton_Click"/>
                     <Button x:Name="AboutNavButton"
