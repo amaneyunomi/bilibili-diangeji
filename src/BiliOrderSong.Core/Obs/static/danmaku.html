@@ -1349,7 +1349,7 @@
     }
   }
 
-  function loadHistory() {
+  function loadHistory(fromPolling) {
     if (typeof window.fetch !== "function") {
       return;
     }
@@ -1365,7 +1365,7 @@
           return;
         }
         for (var index = 0; index < payload.items.length; index += 1) {
-          renderDanmaku(payload.items[index], { fromHistory: true });
+          renderDanmaku(payload.items[index], { fromHistory: !fromPolling });
         }
       })
       .catch(function () {
@@ -1385,7 +1385,6 @@
 
   function connectEvents() {
     if (typeof window.EventSource !== "function") {
-      window.setInterval(loadHistory, 2000);
       return;
     }
     if (eventSource) {
@@ -1409,7 +1408,7 @@
         return;
       }
       if (everOpened) {
-        loadHistory();
+        loadHistory(false);
       }
       everOpened = true;
     };
@@ -1424,7 +1423,10 @@
         return;
       }
       if (payload && payload.type === "danmaku") {
-        renderDanmaku(payload.data, { fromHistory: false });
+        var item = payload.item || payload.danmaku || payload.data;
+        if (item) {
+          renderDanmaku(item, { fromHistory: false });
+        }
       }
     };
     source.onerror = function () {
@@ -1440,6 +1442,7 @@
         eventSource = null;
         scheduleReconnect();
       }
+      loadHistory(true);
     };
   }
 
@@ -1450,8 +1453,10 @@
     }
   });
 
-  loadHistory();
+  loadHistory(false);
   connectEvents();
+  // Fallback poll so danmaku keeps flowing even if OBS throttles or silently stalls SSE.
+  window.setInterval(function () { loadHistory(true); }, 2500);
 })();
 </script>
 </body>

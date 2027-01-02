@@ -88,9 +88,27 @@ public class CoreTests
 
             var dm = await http.GetStringAsync(obs.DanmakuOverlayUrl());
             Assert.Contains("/events", dm);
+              Assert.Contains("payload.item || payload.danmaku || payload.data", dm);
+              Assert.Contains("loadHistory(true)", dm);
 
             var health = await http.GetStringAsync($"http://127.0.0.1:{obs.ActualPort}/healthz");
             Assert.Contains("true", health);
+
+              using var sseRequest = new HttpRequestMessage(HttpMethod.Get, $"http://127.0.0.1:{obs.ActualPort}/events");
+              using var sseResponse = await http.SendAsync(sseRequest, HttpCompletionOption.ResponseHeadersRead);
+              using var sseStream = await sseResponse.Content.ReadAsStreamAsync();
+              var sseBuffer = new byte[65536];
+              var sseText = "";
+              using var sseCts = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+              obs.BroadcastDanmaku(new DanmakuMessage { Uid = "2", Uname = "实时用户", Msg = "实时弹幕", Kind = "danmaku" });
+              while (!sseText.Contains("\"type\":\"danmaku\"") && !sseCts.IsCancellationRequested)
+              {
+                  var read = await sseStream.ReadAsync(sseBuffer, sseCts.Token);
+                  if (read == 0) break;
+                  sseText += System.Text.Encoding.UTF8.GetString(sseBuffer, 0, read);
+              }
+              Assert.Contains("\"item\"", sseText);
+              Assert.Contains("实时弹幕", sseText);
 
             obs.BroadcastDanmaku(new DanmakuMessage { Uid = "1", Uname = "测试", Msg = "你好", Kind = "danmaku" });
             var recent = await http.GetStringAsync($"http://127.0.0.1:{obs.ActualPort}/api/danmaku");

@@ -178,6 +178,7 @@ public sealed class ObsOverlayServer : IObsOverlayServer
             var snapshot = new Dictionary<string, object?> { ["type"] = "state_snapshot", ["state"] = _stateProvider() };
             await WriteEventAsync(stream, snapshot, ct);
 
+            var lastHeartbeat = Environment.TickCount64;
             while (!ct.IsCancellationRequested && IsRunning)
             {
                 if (queue.TryDequeue(out var msg))
@@ -185,10 +186,18 @@ public sealed class ObsOverlayServer : IObsOverlayServer
                     var bytes = Encoding.UTF8.GetBytes(msg);
                     await stream.WriteAsync(bytes, ct);
                     await stream.FlushAsync(ct);
+                    lastHeartbeat = Environment.TickCount64;
                 }
                 else
                 {
                     await Task.Delay(200, ct);
+                    if (Environment.TickCount64 - lastHeartbeat >= 10000)
+                    {
+                        var ping = Encoding.UTF8.GetBytes(": ping\n\n");
+                        await stream.WriteAsync(ping, ct);
+                        await stream.FlushAsync(ct);
+                        lastHeartbeat = Environment.TickCount64;
+                    }
                 }
             }
         }

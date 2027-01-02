@@ -40,6 +40,8 @@ public sealed class OrderSongService : IOrderSongService
     private readonly Func<string, IBiliDanmakuSource>? _webDanmakuFactory;
     private string _danmakuState = "disconnected";
     private string _danmakuDetail = "未连接";
+    private bool _userDisconnectedDanmaku;
+    private int _danmakuReconnecting;
     private Dictionary<string, string>? _account;
     private Dictionary<string, string>? _biliAccount;
 
@@ -97,7 +99,13 @@ public sealed class OrderSongService : IOrderSongService
         Task.Run(() => { try { CheckLoginNow(); } catch { } });
         Task.Run(() => { try { CheckBiliLoginNow(); } catch { } });
         if (Config.ObsEnabled) RestartObs();
-        _stateTimer = new Timer(_ => { try { PushOverlayState(); } catch { } }, null, 1000, 1000);
+        if (!string.IsNullOrWhiteSpace(Config.BiliLiveRoomId))
+            Task.Run(() => { try { if (!_closing) ConnectDanmaku(); } catch { } });
+        _stateTimer = new Timer(_ =>
+        {
+            try { PushOverlayState(); } catch { }
+            try { AutoReconnectDanmakuWatchdog(); } catch { }
+        }, null, 3000, 3000);
         Task.Run(() =>
         {
             try
@@ -148,7 +156,8 @@ public sealed class OrderSongService : IOrderSongService
 
     public void ConnectDanmaku()
     {
-        DisconnectDanmaku();
+        _userDisconnectedDanmaku = false;
+        DisconnectDanmakuInternal();
         var cfg = Config;
         string room = (cfg.BiliLiveRoomId ?? "").Trim();
         if (room.Length == 0 && BiliIsLoggedIn())
@@ -189,6 +198,12 @@ public sealed class OrderSongService : IOrderSongService
 
     public void DisconnectDanmaku()
     {
+        _userDisconnectedDanmaku = true;
+        DisconnectDanmakuInternal();
+    }
+
+    private void DisconnectDanmakuInternal()
+    {
         IBiliDanmakuSource? old;
         lock (_stateLock) { old = _danmaku; _danmaku = null; }
         if (old != null)
@@ -197,6 +212,26 @@ public sealed class OrderSongService : IOrderSongService
             try { old.Dispose(); } catch { }
         }
         SetDanmakuStatus("disconnected", "未连接");
+    }
+
+    private void AutoReconnectDanmakuWatchdog()
+    {
+        if (_closing || _userDisconnectedDanmaku || string.IsNullOrWhiteSpace(Config.BiliLiveRoomId)) return;
+        bool shouldReconnect = false;
+        IBiliDanmakuSource? current;
+        lock (_stateLock) { current = _danmaku; }
+        if (current == null) shouldReconnect = true;
+        else if (current is BiliWebDanmakuClient w && !w.IsRunning && _danmakuState is "error" or "disconnected") shouldReconnect = true;
+        if (!shouldReconnect || Interlocked.CompareExchange(ref _danmakuReconnecting, 1, 0) != 0) return;
+        Task.Run(() =>
+        {
+            try
+            {
+                if (!_closing && !_userDisconnectedDanmaku) ConnectDanmaku();
+            }
+            catch { }
+            finally { Interlocked.Exchange(ref _danmakuReconnecting, 0); }
+        });
     }
 
     private void SetDanmakuStatus(string state, string detail)

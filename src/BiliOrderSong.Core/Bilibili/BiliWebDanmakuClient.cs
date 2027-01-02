@@ -255,7 +255,11 @@ public class BiliWebDanmakuClient : IBiliDanmakuSource
                 try
                 {
                     ConnectAndListen(cancellationToken);
-                    break;
+                    if (cancellationToken.IsCancellationRequested) break;
+                    var normalDelay = NextReconnectDelay();
+                    EmitLog($"弹幕连接已断开，{normalDelay.TotalSeconds:0} 秒后自动重连");
+                    EmitStatus("reconnecting", $"连接断开，{normalDelay.TotalSeconds:0} 秒后自动重连");
+                    if (cancellationToken.WaitHandle.WaitOne(normalDelay)) break;
                 }
                 catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
                 {
