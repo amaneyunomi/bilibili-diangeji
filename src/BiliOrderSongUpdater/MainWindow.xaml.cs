@@ -65,7 +65,6 @@ public partial class MainWindow : Window
         {
             Log("更新程序自检通过。");
             StatusText.Text = "自检通过";
-            FooterText.Text = "SELFTEST_OK";
             Dispatcher.InvokeAsync(() => Application.Current.Shutdown(0),
                 System.Windows.Threading.DispatcherPriority.ApplicationIdle);
             return;
@@ -74,8 +73,6 @@ public partial class MainWindow : Window
         string? dir = _migration.DetectInstallDir(_cliDir, AppContext.BaseDirectory);
         if (dir != null) TargetDirBox.Text = dir;
         else if (!string.IsNullOrEmpty(_cliDir)) TargetDirBox.Text = _cliDir;
-
-        FooterText.Text = "目标版本：最新 Release（.NET 10 架构）。配置和登录信息保存在 %APPDATA%\\BiliOrderSong，不会丢失。";
 
         if (_cliSilent)
         {
