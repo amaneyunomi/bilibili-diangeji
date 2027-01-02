@@ -218,15 +218,13 @@ public partial class MainWindow : Window
 
             if (!_cliSilent)
             {
-                MessageBox.Show(this, "已成功升级到最新架构！\n\n程序主入口：" + mergedExe + "\n配置和登录状态均已保留。",
+                MessageBox.Show(this, "升级完成，点击确定后更新程序将自动退出并删除自身。",
                     "升级完成", MessageBoxButton.OK, MessageBoxImage.Information);
             }
             CancelButton.IsEnabled = false;
             StartButton.IsEnabled = false;
-            if (_cliSilent)
-            {
-                Application.Current.Shutdown(0);
-            }
+            ScheduleSelfDelete();
+            Application.Current.Shutdown(0);
         }
         catch (OperationCanceledException)
         {
@@ -314,5 +312,40 @@ public partial class MainWindow : Window
         }
         LogBox.AppendText($"[{DateTime.Now:HH:mm:ss}] {text}{Environment.NewLine}");
         LogBox.ScrollToEnd();
+    }
+
+    private void ScheduleSelfDelete()
+    {
+        try
+        {
+            var exePath = Environment.ProcessPath;
+            if (string.IsNullOrEmpty(exePath) || !File.Exists(exePath)) return;
+            if (exePath.EndsWith(".dll", StringComparison.OrdinalIgnoreCase)) return;
+
+            int pid = Environment.ProcessId;
+            var cleaner = Path.Combine(Path.GetTempPath(), "bos_self_clean_" + Guid.NewGuid().ToString("N")[..8] + ".cmd");
+            File.WriteAllLines(cleaner, new[]
+            {
+                "@echo off",
+                ":loop",
+                $"tasklist /FI \"PID eq {pid}\" 2>nul | find \"{pid}\" >nul",
+                "if not errorlevel 1 (ping 127.0.0.1 -n 2 >nul & goto loop)",
+                "ping 127.0.0.1 -n 2 >nul",
+                $"del /f /q \"{exePath}\" >nul 2>nul",
+                $"if exist \"{exePath}\" goto loop",
+                "del /f /q \"%~f0\" >nul 2>nul"
+            });
+
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+            {
+                FileName = cleaner,
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                WindowStyle = System.Diagnostics.ProcessWindowStyle.Hidden
+            });
+        }
+        catch
+        {
+        }
     }
 }
