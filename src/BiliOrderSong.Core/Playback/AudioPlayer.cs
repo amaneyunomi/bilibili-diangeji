@@ -1,4 +1,5 @@
 using NAudio.Wave;
+using NAudio.Wave.SampleProviders;
 using NAudio.MediaFoundation;
 using System.Text;
 
@@ -13,7 +14,9 @@ public sealed class AudioPlayer : IAudioPlayer
 
     private readonly object _lock = new();
     private WaveOutEvent? _output;
-    private MediaFoundationReader? _reader;
+    private WaveStream? _reader;
+    private VolumeSampleProvider? _volumeProvider;
+    private double _readerTotalSeconds;
     private Timer? _pollTimer;
     private Timer? _watchdogTimer;
     private string _activeUrl = "";
@@ -25,6 +28,7 @@ public sealed class AudioPlayer : IAudioPlayer
     private bool _disposed;
     private bool _lastPlaying;
     private bool _lastPaused;
+    private bool _mixerVolumeNormalized;
 
     public AudioPlayer()
     {
@@ -123,13 +127,30 @@ public sealed class AudioPlayer : IAudioPlayer
     {
         try
         {
-            var reader = new MediaFoundationReader(source);
-            var output = new WaveOutEvent { DesiredLatency = 120 };
+            // Apply software volume in memory on PCM samples instead of WaveOutEvent.Volume (waveOutSetVolume).
+            // waveOutSetVolume modifies the Windows Volume Mixer per-app session; sample scaling never touches it.
+            WaveStream reader;
+            try { reader = new AudioFileReader(source); }
+            catch
+            {
+                var mf = new MediaFoundationReader(source);
+                mf.CurrentTime = TimeSpan.Zero;
+                reader = mf;
+            }
             reader.CurrentTime = TimeSpan.Zero;
-            output.Init(reader);
-            output.Volume = (float)Math.Clamp(_volume, 0, 100) / 100f;
             _reader = reader;
+            _readerTotalSeconds = reader.TotalTime.TotalSeconds;
+            var volumeProvider = new VolumeSampleProvider(reader.ToSampleProvider())
+            {
+                Volume = (float)Math.Clamp(_volume, 0, 100) / 100f
+            };
+            _volumeProvider = volumeProvider;
+
+            var output = new WaveOutEvent { DesiredLatency = 120 };
+            // Keep WaveOutEvent.Volume at default 1.0 so waveOutSetVolume is never called.
+            output.Init(volumeProvider);
             _output = output;
+            RestoreMixerVolumeOnce();
 
             output.PlaybackStopped += (s, e) =>
             {
@@ -184,8 +205,7 @@ public sealed class AudioPlayer : IAudioPlayer
             {
                 pos = _reader.CurrentTime.TotalSeconds;
                 dur = _reader.TotalTime.TotalSeconds;
-                if (dur <= 0 && _reader.WaveFormat.AverageBytesPerSecond > 0)
-                    dur = (double)_reader.Length / _reader.WaveFormat.AverageBytesPerSecond;
+                if (dur <= 0) dur = _readerTotalSeconds;
             }
             catch { }
             if (_output.PlaybackState == PlaybackState.Playing)
@@ -226,6 +246,7 @@ public sealed class AudioPlayer : IAudioPlayer
         try { _reader?.Dispose(); } catch { }
         _output = null;
         _reader = null;
+        _volumeProvider = null;
         _lastPlaying = false;
         _lastPaused = false;
     }
@@ -296,6 +317,26 @@ public sealed class AudioPlayer : IAudioPlayer
         PositionChanged?.Invoke(0, 0);
     }
 
+    private void RestoreMixerVolumeOnce()
+    {
+        if (_mixerVolumeNormalized || !OperatingSystem.IsWindows()) return;
+        _mixerVolumeNormalized = true;
+        try
+        {
+            using var enumerator = new NAudio.CoreAudioApi.MMDeviceEnumerator();
+            using var device = enumerator.GetDefaultAudioEndpoint(NAudio.CoreAudioApi.DataFlow.Render, NAudio.CoreAudioApi.Role.Multimedia);
+            var sessions = device.AudioSessionManager.Sessions;
+            int pid = Environment.ProcessId;
+            for (int i = 0; i < sessions.Count; i++)
+            {
+                var session = sessions[i];
+                if (session.GetProcessID == (uint)pid)
+                    session.SimpleAudioVolume.Volume = 1.0f;
+            }
+        }
+        catch { }
+    }
+
     public void Seek(double positionSec)
     {
         lock (_lock)
@@ -312,7 +353,7 @@ public sealed class AudioPlayer : IAudioPlayer
         lock (_lock)
         {
             _volume = Math.Clamp(volume, 0, 100);
-            if (_output != null) _output.Volume = _volume / 100f;
+            if (_volumeProvider != null) _volumeProvider.Volume = _volume / 100f;
         }
     }
 
@@ -346,3 +387,4 @@ public sealed class AudioPlayer : IAudioPlayer
         }
     }
 }
+

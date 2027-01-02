@@ -30,7 +30,7 @@ Windows 10/11 x64 用户可在 GitHub Releases 下载：
 
 - `BiliOrderSong-Portable.exe`：单文件便携版，直接运行。
 - `BiliOrderSong-win64.zip`：完整版压缩包，解压后运行 `BiliOrderSong.exe`。
-- `BiliOrderSong-Setup-1.0.4.exe`：标准 Windows 安装程序（简体中文向导，支持选择安装目录、桌面快捷方式、开始菜单和卸载程序，默认安装到当前用户的 `Programs` 目录无需管理员权限）。
+- `BiliOrderSong-Setup-1.0.5.exe`：标准 Windows 安装程序（简体中文向导，支持选择安装目录、桌面快捷方式、开始菜单和卸载程序，默认安装到当前用户的 `Programs` 目录无需管理员权限）。
 
 配置文件和登录会话保存在 `%APPDATA%\BiliOrderSong`（可用环境变量 `BILI_ORDER_DATA_DIR` 覆盖），升级覆盖程序目录不会丢失配置和登录状态。
 
@@ -85,3 +85,4 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build_dotnet.ps1
 4. 配置与登录状态（保存在 `%APPDATA%\BiliOrderSong`）完全不受影响。
 
 命令行静默用法：`BiliOrderSongUpdater.exe --silent --dir "D:\旧版目录" --mirror "自动选择" [--norestart]`。
+
