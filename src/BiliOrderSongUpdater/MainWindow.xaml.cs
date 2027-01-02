@@ -193,9 +193,15 @@ public partial class MainWindow : Window
                     {
                         Dispatcher.BeginInvoke(() =>
                         {
-                            if (total > 0) ProgressBar.Value = Math.Clamp(recv * 100.0 / total, 0, 100);
+                            if (total > 0)
+                            {
+                                var anim = new System.Windows.Media.Animation.DoubleAnimation(
+                                    Math.Clamp(recv * 100.0 / total, 0, 100),
+                                    TimeSpan.FromMilliseconds(220));
+                                ProgressBar.BeginAnimation(ProgressBar.ValueProperty, anim);
+                            }
                             StatusText.Text = total > 0
-                                ? $"正在下载：{recv * 100 / total:F0}%（{recv / 1048576.0:F1}/{total / 1048576.0:F1} MB，{speed / 1024.0:F0} KB/s）"
+                                ? $"正在下载：{recv * 100 / total:F1}%（{recv / 1048576.0:F1}/{total / 1048576.0:F1} MB，{speed / 1048576.0:F2} MB/s）"
                                 : $"正在下载：{recv / 1048576.0:F1} MB";
                         });
                     }, ct), ct);

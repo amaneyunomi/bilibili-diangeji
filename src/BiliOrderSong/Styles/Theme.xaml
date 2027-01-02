@@ -572,18 +572,18 @@
     </Style>
 
     <Style TargetType="{x:Type ProgressBar}">
-        <Setter Property="Height" Value="8"/>
+        <Setter Property="Height" Value="10"/>
         <Setter Property="Foreground" Value="{StaticResource PrimaryBrush}"/>
         <Setter Property="Background" Value="#2A2E3E"/>
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="{x:Type ProgressBar}">
-                    <Grid x:Name="TemplateRoot">
-                        <Border x:Name="PART_Track" Background="{TemplateBinding Background}" CornerRadius="4"/>
+                    <Grid x:Name="TemplateRoot" ClipToBounds="True">
+                        <Border x:Name="PART_Track" Background="{TemplateBinding Background}" CornerRadius="5"/>
                         <Border x:Name="PART_Indicator"
                                 HorizontalAlignment="Left"
                                 Background="{TemplateBinding Foreground}"
-                                CornerRadius="4"/>
+                                CornerRadius="5"/>
                     </Grid>
                 </ControlTemplate>
             </Setter.Value>

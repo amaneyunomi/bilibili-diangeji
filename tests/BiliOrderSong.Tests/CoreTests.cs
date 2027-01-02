@@ -213,4 +213,125 @@ public class CoreTests
             listener.Stop();
         }
     }
+
+    [Fact]
+    public void Updater_AutoMirror_PrefersMirrorsOverDirect()
+    {
+        var up = new UpdaterService();
+        Assert.Equal("自动选择", up.DefaultMirrorChoice);
+        Assert.StartsWith("自动选择（镜像加速优先", up.DescribeMirrorChoice("自动"));
+        var urls = up.DownloadUrlCandidates("https://github.com/amaneyunomi/bilibili-diangeji/releases/download/v1/a.zip", "自动选择");
+        Assert.True(urls.Count >= 5);
+        Assert.StartsWith("https://gh-", urls[0]);
+        Assert.Equal("https://github.com/amaneyunomi/bilibili-diangeji/releases/download/v1/a.zip", urls[^1]);
+        var directOnly = up.DownloadUrlCandidates("https://github.com/x/y/releases/download/v1/a.zip", "direct");
+        Assert.Single(directOnly);
+    }
+
+    [Fact]
+    public async Task Updater_ApplyUpdateEndToEnd_FolderInstall_ReplacesAndRestarts()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        var root = NewTempDir();
+        var installDir = Path.Combine(root, "install");
+        Directory.CreateDirectory(installDir);
+        string binDir = AppContext.BaseDirectory;
+        foreach (var file in Directory.EnumerateFiles(binDir, "*", SearchOption.TopDirectoryOnly))
+            File.Copy(file, Path.Combine(installDir, Path.GetFileName(file)), true);
+
+        string targetExe = Path.Combine(installDir, "BiliOrderSong.exe");
+        var zipPath = Path.Combine(root, "update.zip");
+        string markerContent = "updated-marker-" + Guid.NewGuid().ToString("N");
+        File.WriteAllText(targetExe, "old-exe-placeholder");
+        File.WriteAllText(Path.Combine(installDir, "BiliOrderSong.dll"), "old-dll-placeholder");
+        using (var fs = new FileStream(zipPath, FileMode.Create))
+        using (var archive = new ZipArchive(fs, ZipArchiveMode.Create))
+        {
+            var e1 = archive.CreateEntry("BiliOrderSong.exe");
+            using (var s = e1.Open())
+            using (var src = new FileStream(Path.Combine(Environment.SystemDirectory, "whoami.exe"), FileMode.Open, FileAccess.Read))
+                await src.CopyToAsync(s);
+            var eDll = archive.CreateEntry("BiliOrderSong.dll");
+            using (var w = new StreamWriter(eDll.Open())) await w.WriteAsync("new-dll-content");
+            var e2 = archive.CreateEntry("update_marker.txt");
+            using (var w = new StreamWriter(e2.Open())) await w.WriteAsync(markerContent);
+        }
+
+        var unpackDir = Path.Combine(root, "unpacked");
+        LegacyMigrationService.ExtractZipSafe(zipPath, unpackDir);
+        File.WriteAllText(Path.Combine(installDir, "stale_user_config.json"), "{\"keep\":true}");
+
+        var applyTask = Task.Run(() => UpdaterService.RunApplyUpdateFromCli(new[]
+        {
+            "--apply-update",
+            "--pid", "0",
+            "--source", unpackDir,
+            "--target", targetExe,
+            "--restart-target", targetExe
+        }));
+
+        var finished = await Task.WhenAny(applyTask, Task.Delay(TimeSpan.FromSeconds(25)));
+        Assert.Same(applyTask, finished);
+        Assert.Equal(0, await applyTask);
+        Assert.True(File.Exists(Path.Combine(installDir, "update_marker.txt")));
+        Assert.Equal(markerContent, File.ReadAllText(Path.Combine(installDir, "update_marker.txt")));
+        Assert.Equal(new FileInfo(Path.Combine(Environment.SystemDirectory, "whoami.exe")).Length, new FileInfo(targetExe).Length);
+        Assert.Equal("new-dll-content", File.ReadAllText(Path.Combine(installDir, "BiliOrderSong.dll")));
+        Assert.True(File.Exists(Path.Combine(installDir, "stale_user_config.json")));
+        for (int i = 0; i < 15; i++)
+        {
+            try { Directory.Delete(root, true); break; }
+            catch (IOException) { await Task.Delay(300); }
+            catch (UnauthorizedAccessException) { await Task.Delay(300); }
+        }
+    }
+
+    [Fact]
+    public void FolderModeExe_CopyToIsolatedDir_CanRunApplyUpdateCli()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir != null && !File.Exists(Path.Combine(dir.FullName, "BiliOrderSong.slnx")))
+            dir = dir.Parent;
+        Assert.NotNull(dir);
+        string root = Path.Combine(dir!.FullName, "out", "publish", "folder");
+        string sourceExe = Path.Combine(root, "BiliOrderSong.exe");
+        if (!File.Exists(sourceExe)) return;
+
+        string isolated = Path.Combine(Path.GetTempPath(), "bos_cli_copy_" + Guid.NewGuid().ToString("N")[..8]);
+        Directory.CreateDirectory(isolated);
+        foreach (var f in Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories))
+        {
+            var rel = Path.GetRelativePath(root, f);
+            var dst = Path.Combine(isolated, rel);
+            Directory.CreateDirectory(Path.GetDirectoryName(dst)!);
+            File.Copy(f, dst, true);
+        }
+        File.Copy(Path.Combine(isolated, "BiliOrderSong.exe"), Path.Combine(isolated, "BiliOrderSongRunnerTest.exe"), true);
+        var psi = new System.Diagnostics.ProcessStartInfo
+        {
+            FileName = Path.Combine(isolated, "BiliOrderSongRunnerTest.exe"),
+            WorkingDirectory = isolated,
+            UseShellExecute = false,
+            RedirectStandardError = true,
+            RedirectStandardOutput = true
+        };
+        psi.ArgumentList.Add("--apply-update");
+        psi.ArgumentList.Add("--pid");
+        psi.ArgumentList.Add("0");
+        psi.ArgumentList.Add("--source");
+        psi.ArgumentList.Add(Path.Combine(isolated, "nonexistent_source_xyz"));
+        psi.ArgumentList.Add("--target");
+        psi.ArgumentList.Add(Path.Combine(isolated, "dummy_target.exe"));
+        psi.ArgumentList.Add("--no-restart");
+        foreach (var key in psi.Environment.Keys.Where(k => k.StartsWith("DOTNET_", StringComparison.OrdinalIgnoreCase) ||
+                     k.StartsWith("COMPlus_", StringComparison.OrdinalIgnoreCase)).ToList())
+            psi.Environment.Remove(key);
+        using var proc = System.Diagnostics.Process.Start(psi)!;
+        bool exited = proc.WaitForExit(20000);
+        Assert.True(exited, "isolated folder-mode copy should exit promptly");
+        string stderr = proc.StandardError.ReadToEnd();
+        Assert.True(proc.ExitCode is 0 or 2, $"unexpected exit code (runtime crash?): {proc.ExitCode}\nstderr: {stderr}");
+        Directory.Delete(isolated, true);
+    }
 }

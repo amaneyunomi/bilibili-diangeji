@@ -11,12 +11,18 @@ public sealed class UpdaterService : IUpdaterService
 
     public IReadOnlyList<MirrorOption> MirrorOptions { get; } = new List<MirrorOption>
     {
-        new() { Key = "自动选择", Label = "自动选择（直连优先，失败自动切换镜像）", Url = "", SupportsApi = false },
+        new() { Key = "自动选择", Label = "自动选择（镜像加速优先，多源多线程并发）", Url = "", SupportsApi = false },
         new() { Key = "direct", Label = "GitHub 官方直连", Url = "", SupportsApi = true },
         new() { Key = "gh-proxy", Label = "gh-proxy.com（支持 API 与下载）", Url = "https://gh-proxy.com/", SupportsApi = true },
+        new() { Key = "gh-proxy-hk", Label = "hk.gh-proxy.com（香港节点下载加速）", Url = "https://hk.gh-proxy.com/", SupportsApi = false },
+        new() { Key = "gh-proxy-cdn", Label = "cdn.gh-proxy.com（CDN 节点下载加速）", Url = "https://cdn.gh-proxy.com/", SupportsApi = false },
+        new() { Key = "gh-proxy-edgeone", Label = "edgeone.gh-proxy.com（EdgeOne 节点下载加速）", Url = "https://edgeone.gh-proxy.com/", SupportsApi = false },
         new() { Key = "gh-proxy-org", Label = "gh-proxy.org（下载加速）", Url = "https://gh-proxy.org/", SupportsApi = false },
         new() { Key = "ghproxy-net", Label = "ghproxy.net（下载加速）", Url = "https://ghproxy.net/", SupportsApi = false },
         new() { Key = "ghproxy-monkeyray", Label = "ghproxy.monkeyray.net（下载加速）", Url = "https://ghproxy.monkeyray.net/", SupportsApi = false },
+        new() { Key = "git-yylx", Label = "git.yylx.win（下载加速）", Url = "https://git.yylx.win/", SupportsApi = false },
+        new() { Key = "ghfile-geekertao", Label = "ghfile.geekertao.top（下载加速）", Url = "https://ghfile.geekertao.top/", SupportsApi = false },
+        new() { Key = "gh-nxnow", Label = "gh.nxnow.top（下载加速）", Url = "https://gh.nxnow.top/", SupportsApi = false },
     };
 
     private static readonly HttpClient SharedHttp = CreateHttp();
@@ -32,7 +38,7 @@ public sealed class UpdaterService : IUpdaterService
     public string NormalizeMirrorChoice(string? choice)
     {
         var s = (choice ?? "").Trim();
-        if (s.Length == 0 || s.Equals("auto", StringComparison.OrdinalIgnoreCase)) return DefaultMirrorChoice;
+        if (s.Length == 0 || s == "自动" || s.Equals("auto", StringComparison.OrdinalIgnoreCase)) return DefaultMirrorChoice;
         foreach (var opt in MirrorOptions)
             if (s.Equals(opt.Key, StringComparison.OrdinalIgnoreCase) ||
                 s.Equals(opt.Url, StringComparison.OrdinalIgnoreCase) ||
@@ -51,9 +57,18 @@ public sealed class UpdaterService : IUpdaterService
     {
         var c = NormalizeMirrorChoice(mirror);
         if (c == "direct") return MirrorOptions.Where(o => o.Key == "direct").ToList();
-        if (c == DefaultMirrorChoice) return MirrorOptions.ToList();
+        var mirrorsFirst = MirrorOptions.Where(o => o.Url.Length > 0).ToList();
+        if (c == DefaultMirrorChoice)
+        {
+            mirrorsFirst.Add(MirrorOptions.First(o => o.Key == "direct"));
+            return mirrorsFirst;
+        }
         var selected = MirrorOptions.FirstOrDefault(o => o.Key == c || o.Url.TrimEnd('/') == c.TrimEnd('/'));
-        if (selected == null) return MirrorOptions.ToList();
+        if (selected == null)
+        {
+            mirrorsFirst.Add(MirrorOptions.First(o => o.Key == "direct"));
+            return mirrorsFirst;
+        }
         var list = new List<MirrorOption> { selected };
         foreach (var o in MirrorOptions.Where(o => o.Url.Length > 0 && o.Key != selected.Key)) list.Add(o);
         list.Add(MirrorOptions.First(o => o.Key == "direct"));
@@ -70,7 +85,7 @@ public sealed class UpdaterService : IUpdaterService
             if (opt.Url.Length == 0) urls.Add(direct);
             else if (isGithub) urls.Add(opt.Url + direct);
         }
-        if (!urls.Contains(direct)) urls.Insert(0, direct);
+        if (!urls.Contains(direct)) urls.Add(direct);
         return urls.Distinct().ToList();
     }
 
@@ -235,11 +250,21 @@ public sealed class UpdaterService : IUpdaterService
         var urls = DownloadUrlCandidates(asset.Url, mirror);
 
         var probes = await Task.WhenAll(urls.Select(u => ProbeAsync(u, ct)));
-        var ranged = probes.Where(p => p.SupportsRange && p.SpeedBps > 0)
-            .OrderByDescending(p => p.SpeedBps).Select(p => p.Url).ToList();
+        string directUrl = asset.Url.Trim();
+        var mirrorRanged = urls
+            .Where(u => u != directUrl)
+            .Where(u => probes.FirstOrDefault(p => p.Url == u) is { SupportsRange: true, SpeedBps: > 0 })
+            .ToList();
+        var directRanged = urls
+            .Where(u => u == directUrl)
+            .Where(u => probes.FirstOrDefault(p => p.Url == u) is { SupportsRange: true, SpeedBps: > 0 })
+            .ToList();
+        var ranged = mirrorRanged.Count >= 2
+            ? mirrorRanged
+            : mirrorRanged.Concat(directRanged).ToList();
         var totalSize = asset.Size > 0 ? asset.Size : probes.FirstOrDefault(p => p.ContentLength > 0)?.ContentLength ?? 0;
 
-        if (totalSize >= 8 * 1024 * 1024 && ranged.Count > 0)
+        if (totalSize >= 4 * 1024 * 1024 && ranged.Count > 0)
         {
             try
             {
@@ -251,8 +276,8 @@ public sealed class UpdaterService : IUpdaterService
         }
 
         var ordered = new List<string>();
-        foreach (var p in probes.OrderByDescending(p => Math.Max(0, p.SpeedBps)))
-            if (!ordered.Contains(p.Url)) ordered.Add(p.Url);
+        foreach (var u in urls)
+            if (probes.Any(p => p.Url == u && p.SpeedBps > 0) && !ordered.Contains(u)) ordered.Add(u);
         foreach (var u in urls) if (!ordered.Contains(u)) ordered.Add(u);
 
         foreach (var u in ordered)
@@ -264,18 +289,24 @@ public sealed class UpdaterService : IUpdaterService
                 resp.EnsureSuccessStatusCode();
                 var total = resp.Content.Headers.ContentLength ?? (totalSize > 0 ? totalSize : 0);
                 var sw = Stopwatch.StartNew();
+                var samples = new Queue<(double Time, long Bytes)>();
                 await using (var fs = File.Create(target))
                 await using (var input = await resp.Content.ReadAsStreamAsync(ct))
                 {
                     var buf = new byte[256 * 1024];
                     long recv = 0;
+                    double lastReport = -1;
                     int n;
                     while ((n = await input.ReadAsync(buf, ct)) > 0)
                     {
                         await fs.WriteAsync(buf.AsMemory(0, n), ct);
                         recv += n;
-                        if (recv % (512 * 1024) < 256 * 1024)
-                            progressWithSpeed?.Invoke(recv, total, recv / Math.Max(0.05, sw.Elapsed.TotalSeconds));
+                        double now = sw.Elapsed.TotalSeconds;
+                        if (now - lastReport >= 0.2)
+                        {
+                            lastReport = now;
+                            progressWithSpeed?.Invoke(recv, total, SmoothSpeed(samples, now, recv));
+                        }
                     }
                     progressWithSpeed?.Invoke(recv, total, recv / Math.Max(0.05, sw.Elapsed.TotalSeconds));
                 }
@@ -293,6 +324,17 @@ public sealed class UpdaterService : IUpdaterService
     }
 
     private sealed record ProbeResult(string Url, bool SupportsRange, double SpeedBps, long ContentLength);
+
+    private static double SmoothSpeed(Queue<(double Time, long Bytes)> samples, double now, long bytes)
+    {
+        samples.Enqueue((now, bytes));
+        while (samples.Count > 2 && now - samples.Peek().Time > 3.0)
+            samples.Dequeue();
+        var first = samples.Peek();
+        double span = now - first.Time;
+        if (span < 0.2) return bytes / Math.Max(0.2, now);
+        return Math.Max(0, (bytes - first.Bytes) / span);
+    }
 
     private static async Task<ProbeResult> ProbeAsync(string url, CancellationToken ct)
     {
@@ -328,25 +370,32 @@ public sealed class UpdaterService : IUpdaterService
     private static async Task DownloadParallelAsync(List<string> urls, string target, long totalSize,
         Action<long, long, double>? progress, CancellationToken ct)
     {
-        int numChunks = Math.Clamp((int)Math.Ceiling(totalSize / (2.0 * 1024 * 1024)), 16, 32);
+        int numChunks = Math.Clamp((int)Math.Ceiling(totalSize / (512.0 * 1024)), 16, 64);
         long chunkSize = (totalSize + numChunks - 1) / numChunks;
         numChunks = (int)((totalSize + chunkSize - 1) / chunkSize);
         var parts = Enumerable.Range(0, numChunks).Select(i => target + $".part{i}").ToArray();
-        foreach (var p in parts) if (File.Exists(p)) File.Delete(p);
+        foreach (var p in parts) { try { if (File.Exists(p)) File.Delete(p); } catch { } }
 
         var done = new bool[numChunks];
-        var attempts = new int[numChunks];
+        long totalRecv = 0;
+        var nextUrl = new int[numChunks];
+        int rrCursor = Random.Shared.Next(urls.Count);
+        object sync = new();
+        var samples = new Queue<(double Time, long Bytes)>();
         var sw = Stopwatch.StartNew();
-        using var sem = new SemaphoreSlim(16);
+        int workerCount = Math.Min(numChunks, Math.Clamp(urls.Count * 6, 12, 24));
+        using var workerCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
 
         async Task<bool> FetchChunkAsync(int idx)
         {
             long start = idx * chunkSize;
             long end = Math.Min(totalSize, (idx + 1) * chunkSize) - 1;
             long want = end - start + 1;
-            string url = urls[(idx + attempts[idx]) % urls.Count];
+            string url;
+            lock (sync) { url = urls[nextUrl[idx]++ % urls.Count]; }
             using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            cts.CancelAfter(TimeSpan.FromSeconds(60));
+            cts.CancelAfter(TimeSpan.FromSeconds(25));
+            long counted = 0;
             try
             {
                 var req = new HttpRequestMessage(HttpMethod.Get, url);
@@ -363,39 +412,86 @@ public sealed class UpdaterService : IUpdaterService
                     {
                         await fs.WriteAsync(buf.AsMemory(0, n), cts.Token);
                         got += n;
+                        long delta;
+                        lock (sync)
+                        {
+                            delta = got - counted;
+                            counted = got;
+                            totalRecv += delta;
+                        }
                     }
                     if (got != want) return false;
                 }
                 return true;
             }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
             catch { return false; }
+            finally
+            {
+                if (counted > 0)
+                    lock (sync) { totalRecv -= counted; }
+            }
         }
 
-        while (true)
-        {
-            ct.ThrowIfCancellationRequested();
-            var pending = Enumerable.Range(0, numChunks).Where(i => !done[i]).ToList();
-            if (pending.Count == 0) break;
-            var tasks = pending.Select(async i =>
+        var workerTasks = Enumerable.Range(0, workerCount)
+            .Select(async _ =>
             {
-                await sem.WaitAsync(ct);
-                try { return (i, ok: await FetchChunkAsync(i)); }
-                finally { sem.Release(); }
-            }).ToArray();
-            var results = await Task.WhenAll(tasks);
-            bool anySuccess = false;
-            foreach (var (i, ok) in results)
-            {
-                if (ok && !done[i]) { done[i] = true; anySuccess = true; }
-                else if (!ok)
+                while (true)
                 {
-                    attempts[i]++;
-                    if (attempts[i] >= 8) throw new Exception($"分片 {i} 多次下载失败");
+                    workerCts.Token.ThrowIfCancellationRequested();
+                    int idx;
+                    lock (sync)
+                    {
+                        idx = -1;
+                        for (int probe = 0; probe < numChunks; probe++)
+                        {
+                            int candidate = (rrCursor + probe) % numChunks;
+                            if (!done[candidate]) { idx = candidate; rrCursor = (candidate + 1) % numChunks; break; }
+                        }
+                        if (idx < 0) return;
+                        done[idx] = true;
+                    }
+
+                    bool ok = false;
+                    for (int attempt = 0; attempt < 10 && !ok; attempt++)
+                    {
+                        workerCts.Token.ThrowIfCancellationRequested();
+                        ok = await FetchChunkAsync(idx);
+                        if (!ok) await Task.Delay(Math.Min(1500, 150 * (attempt + 1)), workerCts.Token);
+                    }
+                    if (!ok)
+                    {
+                        try { workerCts.Cancel(); } catch { }
+                        throw new Exception($"分片 {idx} 多次下载失败");
+                    }
                 }
+            }).ToArray();
+
+        using var reportCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        var reporter = Task.Run(async () =>
+        {
+            while (!reportCts.IsCancellationRequested)
+            {
+                await Task.Delay(200, reportCts.Token);
+                long cur;
+                lock (sync) { cur = totalRecv; }
+                double speed = SmoothSpeed(samples, sw.Elapsed.TotalSeconds, cur);
+                progress?.Invoke(cur, totalSize, speed);
             }
-            long doneBytes = Enumerable.Range(0, numChunks).Where(i => done[i]).Sum(i => (long)Math.Min(totalSize, (i + 1) * chunkSize) - (i * chunkSize));
-            progress?.Invoke(doneBytes, totalSize, doneBytes / Math.Max(0.1, sw.Elapsed.TotalSeconds));
-            if (!anySuccess) await Task.Delay(300, ct);
+        });
+
+        try
+        {
+            await Task.WhenAll(workerTasks);
+            try { reportCts.Cancel(); } catch { }
+            try { await reporter; } catch (OperationCanceledException) { }
+        }
+        catch
+        {
+            try { reportCts.Cancel(); } catch { }
+            try { await reporter; } catch { }
+            foreach (var p in parts) { try { if (File.Exists(p)) File.Delete(p); } catch { } }
+            throw;
         }
 
         using (var outFs = File.Create(target))
@@ -415,7 +511,6 @@ public sealed class UpdaterService : IUpdaterService
     {
         var currentExe = Environment.ProcessPath ?? throw new Exception("无法定位当前 exe");
         if (!currentExe.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) return false;
-        var restartExe = ResolveRestartTarget(currentExe, downloadedPath);
         var work = Path.Combine(Path.GetTempPath(), "BiliOrderSongUpdate_" + Guid.NewGuid().ToString("N")[..8]);
         Directory.CreateDirectory(work);
         string? unpackRoot = null;
@@ -423,16 +518,38 @@ public sealed class UpdaterService : IUpdaterService
         {
             unpackRoot = Path.Combine(work, "unpacked");
             Directory.CreateDirectory(unpackRoot);
-            ZipFile.ExtractToDirectory(downloadedPath, unpackRoot, true);
+            LegacyMigrationService.ExtractZipSafe(downloadedPath, unpackRoot);
+        }
+        var restartExe = ResolveRestartTarget(currentExe, unpackRoot ?? downloadedPath);
+
+        string runnerDir = Path.Combine(work, "runner");
+        Directory.CreateDirectory(runnerDir);
+        string runnerExe;
+        if (IsPortableMode(currentExe))
+        {
+            runnerExe = Path.Combine(runnerDir, Path.GetFileName(currentExe));
+            File.Copy(currentExe, runnerExe, true);
+        }
+        else
+        {
+            string baseDir = AppContext.BaseDirectory;
+            foreach (var dir in Directory.EnumerateDirectories(baseDir, "*", SearchOption.AllDirectories))
+                Directory.CreateDirectory(Path.Combine(runnerDir, Path.GetRelativePath(baseDir, dir)));
+            foreach (var file in Directory.EnumerateFiles(baseDir, "*", SearchOption.AllDirectories))
+            {
+                var dst = Path.Combine(runnerDir, Path.GetRelativePath(baseDir, file));
+                try { File.Copy(file, dst, true); } catch { }
+            }
+            runnerExe = Path.Combine(runnerDir, Path.GetFileName(currentExe));
+            if (!File.Exists(runnerExe))
+                runnerExe = Directory.EnumerateFiles(runnerDir, "*.exe").First();
         }
 
-        var runner = Path.Combine(work, "BiliOrderSongUpdater.exe");
-        File.Copy(currentExe, runner, true);
         var psi = new ProcessStartInfo
         {
-            FileName = runner,
+            FileName = runnerExe,
             UseShellExecute = false,
-            WorkingDirectory = work,
+            WorkingDirectory = runnerDir,
             Arguments = $"--apply-update --pid {Environment.ProcessId} --source \"{(unpackRoot ?? downloadedPath)}\" --target \"{currentExe}\" --restart-target \"{restartExe}\" --cleanup-dir \"{work}\""
         };
         Process.Start(psi);
@@ -447,8 +564,7 @@ public sealed class UpdaterService : IUpdaterService
         if (dir == null) return true;
         var name = Path.GetFileNameWithoutExtension(exe);
         if (name.Contains("Portable", StringComparison.OrdinalIgnoreCase)) return true;
-        return !File.Exists(Path.Combine(dir, "BiliOrderSong.Core.dll")) &&
-               !Directory.Exists(Path.Combine(dir, "_internal"));
+        return !File.Exists(Path.Combine(dir, "BiliOrderSong.dll"));
     }
 
     private static string ResolveRestartTarget(string currentExe, string source)
@@ -467,6 +583,7 @@ public sealed class UpdaterService : IUpdaterService
     public static int RunApplyUpdateFromCli(string[] args)
     {
         string? pidStr = null, source = null, target = null, cleanup = null, restartTarget = null;
+        bool noRestart = args.Any(a => string.Equals(a, "--no-restart", StringComparison.OrdinalIgnoreCase));
         for (int i = 0; i < args.Length; i++)
         {
             if (i + 1 < args.Length)
@@ -483,20 +600,53 @@ public sealed class UpdaterService : IUpdaterService
         }
         if (source == null || target == null) return 1;
         int pid = int.TryParse(pidStr, out var p) ? p : 0;
-        var logFile = Path.Combine(cleanup ?? Path.GetTempPath(), "update.log");
+        var logFile = Path.Combine(Path.GetTempPath(), "BiliOrderSong_update_last.log");
+        void Log(string msg)
+        {
+            try
+            {
+                using var fs = new FileStream(logFile, FileMode.Append, FileAccess.Write, FileShare.ReadWrite);
+                var bytes = System.Text.Encoding.UTF8.GetBytes($"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] {msg}{Environment.NewLine}");
+                fs.Write(bytes, 0, bytes.Length);
+            }
+            catch { }
+        }
+
+        Log($"apply-update started (pid={pid}, self={Environment.ProcessId}, source={source}, target={target})");
+        bool processExited = pid <= 0;
         try
         {
-            var deadline = DateTime.UtcNow.AddSeconds(90);
-            while (DateTime.UtcNow < deadline && pid > 0)
+            var deadline = DateTime.UtcNow.AddSeconds(45);
+            while (DateTime.UtcNow < deadline && !processExited)
             {
-                try { var proc = Process.GetProcessById(pid); if (proc.HasExited) break; } catch { break; }
-                Thread.Sleep(500);
+                try
+                {
+                    var proc = Process.GetProcessById(pid);
+                    if (proc.HasExited) { processExited = true; break; }
+                }
+                catch (ArgumentException) { processExited = true; break; }
+                catch { processExited = true; break; }
+                Thread.Sleep(300);
             }
-            Thread.Sleep(1200);
+            if (!processExited)
+            {
+                try
+                {
+                    var proc = Process.GetProcessById(pid);
+                    Log("主进程超时未退出，强制结束进程");
+                    proc.Kill(true);
+                    proc.WaitForExit(10000);
+                    processExited = proc.HasExited;
+                }
+                catch (Exception ex) { Log("强制结束进程异常：" + ex.Message); }
+            }
+            else Log("主进程已退出，开始替换文件");
+            Thread.Sleep(1000);
 
             var targetDir = Path.GetDirectoryName(Path.GetFullPath(target))!;
             Directory.CreateDirectory(targetDir);
             var srcDirInfo = new DirectoryInfo(source);
+            string? backupExe = null;
             if (srcDirInfo.Exists)
             {
                 var targetName = Path.GetFileName(target);
@@ -507,45 +657,104 @@ public sealed class UpdaterService : IUpdaterService
             }
             else if (File.Exists(source))
             {
-                var bak = target + ".bak_update";
-                try { if (File.Exists(target)) File.Move(target, bak, true); } catch { }
-                File.Copy(source, target, true);
+                backupExe = target + ".bak_update";
+                for (int attempt = 0; attempt < 30; attempt++)
+                {
+                    try
+                    {
+                        if (File.Exists(backupExe)) File.Delete(backupExe);
+                        if (File.Exists(target)) File.Copy(target, backupExe, true);
+                        File.Copy(source, target, true);
+                        break;
+                    }
+                    catch when (attempt < 29)
+                    {
+                        Thread.Sleep(500);
+                    }
+                }
                 CleanupLegacyPythonInternal(targetDir);
+                if (File.Exists(backupExe)) { try { File.Delete(backupExe); } catch { } }
+            }
+            else
+            {
+                Log("更新源不存在：" + source);
+                throw new FileNotFoundException("更新源不存在", source);
             }
             if (string.IsNullOrEmpty(restartTarget)) restartTarget = ResolveRestartTarget(target, source);
-            File.AppendAllText(logFile, "replace succeeded\n");
+            if (!File.Exists(restartTarget) && File.Exists(target)) restartTarget = target;
+            Log("文件替换成功");
         }
         catch (Exception ex)
         {
-            try { File.AppendAllText(logFile, "replace FAILED: " + ex.Message + "\n"); } catch { }
+            Log("文件替换失败：" + ex);
+            if (!File.Exists(target) && File.Exists(target + ".bak_update"))
+            {
+                try { File.Copy(target + ".bak_update", target, true); } catch { }
+            }
+            TryRestartApp(restartTarget, target, Log);
             return 2;
         }
 
-        try
-        {
-            if (!string.IsNullOrEmpty(restartTarget) && !restartTarget.Equals(target, StringComparison.OrdinalIgnoreCase))
-                target = restartTarget;
-            Process.Start(new ProcessStartInfo
-            {
-                FileName = target,
-                WorkingDirectory = Path.GetDirectoryName(target)!,
-                UseShellExecute = false
-            });
-        }
-        catch { return 3; }
+            if (!noRestart && !TryRestartApp(restartTarget, target, Log)) return 3;
 
+        CleanupOldBackups(Path.GetDirectoryName(Path.GetFullPath(target))!, Log);
         if (cleanup != null)
         {
-            Process.Start(new ProcessStartInfo
+            try
             {
-                FileName = "cmd.exe",
-                Arguments = $"/d /c ping 127.0.0.1 -n 4 >nul & rd /s /q \"{cleanup}\"",
-                UseShellExecute = false,
-                CreateNoWindow = true,
-                WindowStyle = ProcessWindowStyle.Hidden
-            });
+                Process.Start(new ProcessStartInfo
+                {
+                    FileName = "cmd.exe",
+                    Arguments = $"/d /c ping 127.0.0.1 -n 5 >nul & rd /s /q \"{cleanup}\"",
+                    UseShellExecute = false,
+                    CreateNoWindow = true,
+                    WindowStyle = ProcessWindowStyle.Hidden
+                });
+            }
+            catch { }
         }
+        Log("更新完成并已重启");
         return 0;
+    }
+
+    private static bool TryRestartApp(string? restartTarget, string target, Action<string> log)
+    {
+        foreach (var candidate in new[] { restartTarget, target }.Where(s => !string.IsNullOrWhiteSpace(s)).Distinct())
+        {
+            try
+            {
+                if (!File.Exists(candidate)) continue;
+                Process.Start(new ProcessStartInfo
+                {
+                    FileName = candidate,
+                    WorkingDirectory = Path.GetDirectoryName(candidate)!,
+                    UseShellExecute = false
+                });
+                log("已启动程序：" + candidate);
+                return true;
+            }
+            catch (Exception ex)
+            {
+                log($"启动 {candidate} 失败：{ex.Message}");
+            }
+        }
+        return false;
+    }
+
+    private static void CleanupOldBackups(string targetDir, Action<string> log)
+    {
+        try
+        {
+            foreach (var f in Directory.EnumerateFiles(targetDir, "*.old_*"))
+            {
+                try { File.Delete(f); } catch { }
+            }
+            foreach (var f in Directory.EnumerateFiles(targetDir, "*.bak_update"))
+            {
+                try { File.Delete(f); } catch { }
+            }
+        }
+        catch { }
     }
 
     private static void CleanupLegacyPythonInternal(string targetDir)

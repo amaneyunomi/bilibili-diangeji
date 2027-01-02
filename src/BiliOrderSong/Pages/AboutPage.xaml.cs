@@ -3,6 +3,7 @@ using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Navigation;
 using BiliOrderSong.Core.Models;
 using BiliOrderSong.Core.Services;
@@ -154,7 +155,9 @@ public partial class AboutPage : UserControl
         }
 
         _checking = true;
+        DownloadProgressPanel.Visibility = Visibility.Collapsed;
         DownloadProgressBar.Visibility = Visibility.Collapsed;
+        DownloadProgressBar.BeginAnimation(ProgressBar.ValueProperty, null);
         DownloadProgressBar.Value = 0;
         UpdateButtons();
         var mirror = SelectedMirrorKey();
@@ -234,8 +237,14 @@ public partial class AboutPage : UserControl
             return;
         }
 
-        var asset = _updater.PickAsset(_latestRelease, preferZip: true)
-                    ?? _updater.PickAsset(_latestRelease, preferZip: false);
+        bool portableMode = UpdaterService.IsPortableMode();
+        var asset = portableMode
+            ? _latestRelease.Assets.FirstOrDefault(a => a.Name.Contains("portable", StringComparison.OrdinalIgnoreCase) &&
+                a.Name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+              ?? _updater.PickAsset(_latestRelease, preferZip: false)
+              ?? _updater.PickAsset(_latestRelease, preferZip: true)
+            : _updater.PickAsset(_latestRelease, preferZip: true)
+              ?? _updater.PickAsset(_latestRelease, preferZip: false);
         if (asset == null)
         {
             SetStatus("未找到可用的更新包。", isError: true);
@@ -247,13 +256,17 @@ public partial class AboutPage : UserControl
         _downloadCts?.Dispose();
         _downloadCts = new CancellationTokenSource();
         var token = _downloadCts.Token;
+        DownloadProgressBar.BeginAnimation(ProgressBar.ValueProperty, null);
         DownloadProgressBar.Value = 0;
         DownloadProgressBar.Visibility = Visibility.Visible;
+        DownloadProgressPanel.Visibility = Visibility.Visible;
+        DownloadSpeedText.Text = "0.00 MB/s";
         UpdateButtons();
 
         var mirror = SelectedMirrorKey();
         var destDir = Path.Combine(Path.GetTempPath(), "bilidgj_update_" + Guid.NewGuid().ToString("N")[..8]);
         SetStatus($"正在下载 {asset.Name}（更新源：{_updater.DescribeMirrorChoice(mirror)}）...");
+        long lastUiTicks = 0;
 
         try
         {
@@ -263,7 +276,11 @@ public partial class AboutPage : UserControl
                 mirror,
                 (received, total, speed) =>
                 {
-                    var pct = total > 0 ? (int)Math.Clamp(received * 100L / total, 0, 100) : 0;
+                    long nowTicks = Environment.TickCount64;
+                    if (nowTicks - lastUiTicks < 120 && received < total)
+                        return;
+                    lastUiTicks = nowTicks;
+                    var pct = total > 0 ? Math.Clamp(received * 100.0 / total, 0.0, 100.0) : 0;
                     var speedText = UiHelpers.FormatSpeed(speed);
                     UiHelpers.RunOnUi(Dispatcher, () =>
                     {
@@ -272,8 +289,13 @@ public partial class AboutPage : UserControl
                             return;
                         }
 
-                        DownloadProgressBar.Value = pct;
-                        SetStatus($"正在下载：{pct}% · {speedText}");
+                        var anim = new DoubleAnimation(pct, TimeSpan.FromMilliseconds(220))
+                        {
+                            EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut }
+                        };
+                        DownloadProgressBar.BeginAnimation(ProgressBar.ValueProperty, anim);
+                        DownloadSpeedText.Text = speedText;
+                        SetStatus($"正在下载：{pct:F1}%");
                     });
                 },
                 token), token);
@@ -291,7 +313,9 @@ public partial class AboutPage : UserControl
 
             _downloading = false;
             UpdateButtons();
+            DownloadProgressBar.BeginAnimation(ProgressBar.ValueProperty, null);
             DownloadProgressBar.Value = 100;
+            DownloadSpeedText.Text = "100%";
             SetStatus("下载完成，正在应用更新并重启...", isSuccess: true);
 
             var started = _updater.StartApplyUpdateAndExit(downloadedPath);
@@ -302,6 +326,11 @@ public partial class AboutPage : UserControl
             }
 
             await Task.Delay(350);
+            _ = Task.Run(async () =>
+            {
+                await Task.Delay(8000);
+                Environment.Exit(0);
+            });
             Application.Current?.Shutdown(0);
         }
         catch (OperationCanceledException)
@@ -331,6 +360,7 @@ public partial class AboutPage : UserControl
             if (!_detached)
             {
                 DownloadProgressBar.Visibility = Visibility.Collapsed;
+                DownloadProgressPanel.Visibility = Visibility.Collapsed;
                 UpdateButtons();
             }
         }

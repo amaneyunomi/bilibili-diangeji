@@ -27,8 +27,6 @@ public partial class App : Application
 
     protected override void OnStartup(StartupEventArgs e)
     {
-        base.OnStartup(e);
-
         var args = e.Args ?? Array.Empty<string>();
         if (args.Any(a => string.Equals(a, "--apply-update", StringComparison.OrdinalIgnoreCase)))
         {
@@ -43,9 +41,11 @@ public partial class App : Application
                 exitCode = 2;
             }
 
-            Shutdown(exitCode);
+            Environment.Exit(exitCode);
             return;
         }
+
+        base.OnStartup(e);
 
         IsOffscreenTest = args.Any(a => string.Equals(a, "--offscreen-test", StringComparison.OrdinalIgnoreCase));
         DispatcherUnhandledException += OnDispatcherUnhandledException;
