@@ -1,5 +1,5 @@
 ﻿#define MyAppName "bilibili主播助手"
-#define MyAppVersion "1.0.3"
+#define MyAppVersion "1.0.4"
 #define MyAppPublisher "amaneyunomi"
 #define MyAppURL "https://github.com/amaneyunomi/bilibili-diangeji"
 #define MyAppExeName "BiliOrderSong.exe"
