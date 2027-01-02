@@ -486,6 +486,7 @@ public sealed class NeteaseTests
             Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
             "BiliOrderSong",
             "netease_session.json");
+        if (Environment.GetEnvironmentVariable("BILI_SKIP_LIVE_NETWORK_TESTS") == "1") return;
         if (!File.Exists(realSession))
         {
             _output.WriteLine("real session file not found; skipping login integration check");

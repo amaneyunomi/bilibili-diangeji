@@ -30,8 +30,18 @@ public sealed class OrderQueue
     public static Dictionary<string, object?> SongToDict(SongInfo s) => new()
     {
         ["sid"] = s.Sid, ["name"] = s.Name, ["artist"] = s.Artist, ["duration"] = s.Duration,
-        ["album"] = s.Album, ["cover_url"] = s.CoverUrl, ["platform"] = s.Platform
+        ["album"] = s.Album, ["cover_url"] = NormalizeCoverUrl(s.CoverUrl), ["platform"] = s.Platform
     };
+
+    public static string NormalizeCoverUrl(string? url)
+    {
+        url = (url ?? "").Trim();
+        if (url.StartsWith("http://", StringComparison.OrdinalIgnoreCase) &&
+            (url.Contains("music.126.net", StringComparison.OrdinalIgnoreCase) ||
+             url.Contains("music.163.com", StringComparison.OrdinalIgnoreCase)))
+            return "https://" + url[7..];
+        return url;
+    }
 
     public int UserWaitingCount(string uid, string excludeOrderId = "")
     {

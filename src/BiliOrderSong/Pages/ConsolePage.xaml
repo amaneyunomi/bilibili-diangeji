@@ -32,6 +32,7 @@
                                     Width="78"
                                     Height="78"
                                     CornerRadius="14"
+                                    ClipToBounds="True"
                                     VerticalAlignment="Top">
                                 <Border.Background>
                                     <LinearGradientBrush StartPoint="0,0" EndPoint="1,1">
@@ -39,12 +40,18 @@
                                         <GradientStop Color="#EC4141" Offset="1"/>
                                     </LinearGradientBrush>
                                 </Border.Background>
-                                <TextBlock Text="♪"
-                                           Foreground="White"
-                                           FontSize="34"
-                                           FontWeight="Bold"
-                                           HorizontalAlignment="Center"
-                                           VerticalAlignment="Center"/>
+                                <Grid>
+                                    <TextBlock x:Name="CoverFallbackText"
+                                               Text="♪"
+                                               Foreground="White"
+                                               FontSize="34"
+                                               FontWeight="Bold"
+                                               HorizontalAlignment="Center"
+                                               VerticalAlignment="Center"/>
+                                    <Image x:Name="CoverImage"
+                                           Stretch="UniformToFill"
+                                           Visibility="Collapsed"/>
+                                </Grid>
                             </Border>
 
                             <StackPanel Grid.Column="2" VerticalAlignment="Center">

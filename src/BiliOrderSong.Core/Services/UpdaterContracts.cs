@@ -6,6 +6,7 @@ namespace BiliOrderSong.Core.Update
         public string Label { get; set; } = "";
         public string Url { get; set; } = "";
         public bool SupportsApi { get; set; }
+        public override string ToString() => Label;
     }
 
     public sealed class ReleaseAsset

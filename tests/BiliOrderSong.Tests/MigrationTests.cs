@@ -1,5 +1,6 @@
 using System.IO.Compression;
 using BiliOrderSong.Core.Update;
+using BiliOrderSong.Core.Services;
 using Xunit;
 
 namespace BiliOrderSong.Tests;
@@ -76,5 +77,14 @@ public class MigrationTests
             Assert.False(File.Exists(Path.Combine(dir, "escape.txt")));
         }
         finally { Directory.Delete(dir, true); }
+    }
+
+    [Fact]
+    public void CoverUrl_And_MirrorOption_DisplayFixed()
+    {
+        Assert.Equal("https://p1.music.126.net/a.jpg", OrderQueue.NormalizeCoverUrl("http://p1.music.126.net/a.jpg"));
+        Assert.Equal("https://i0.hdslb.com/bfs/archive/a.jpg", OrderQueue.NormalizeCoverUrl("https://i0.hdslb.com/bfs/archive/a.jpg"));
+        var opt = new BiliOrderSong.Core.Update.MirrorOption { Key = "自动选择", Label = "自动选择（直连优先，失败自动切换镜像）" };
+        Assert.Equal(opt.Label, opt.ToString());
     }
 }

@@ -77,7 +77,6 @@
                         <TextBlock Grid.Column="0" Text="更新源" Style="{StaticResource FieldLabelStyle}"/>
                         <ComboBox x:Name="MirrorComboBox"
                                   Grid.Column="2"
-                                  DisplayMemberPath="Label"
                                   MaxWidth="460"
                                   HorizontalAlignment="Left"
                                   Width="430"

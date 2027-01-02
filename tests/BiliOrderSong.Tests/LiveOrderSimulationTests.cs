@@ -15,6 +15,7 @@ public class LiveOrderSimulationTests
         var realDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "BiliOrderSong");
         var realSession = Path.Combine(realDir, "netease_session.json");
         if (!File.Exists(realSession)) return;
+        try { using var doc = System.Text.Json.JsonDocument.Parse(File.ReadAllText(realSession)); if (!doc.RootElement.GetRawText().Contains("MUSIC_U")) return; } catch { return; }
         byte[] beforeHash = File.ReadAllBytes(realSession);
 
         var dir = Path.Combine(Path.GetTempPath(), "bilidgj_live_sim_" + Guid.NewGuid().ToString("N")[..8]);

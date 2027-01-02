@@ -19,6 +19,8 @@ public partial class ConsolePage : UserControl
     private bool _suppressIdle = true;
     private bool _detached;
     private string _selectedOrderId = "";
+    private string _currentCoverUrl = "";
+    private static readonly string CoverCacheDir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "BiliOrderSong_CoverCache");
 
     public ConsolePage(IOrderSongService service)
     {
@@ -167,6 +169,7 @@ public partial class ConsolePage : UserControl
             NowNameText.Text = "暂无播放";
             NowArtistText.Text = "等待弹幕点歌或设置空闲歌单";
             NowOrdererText.Text = "等待点歌";
+            UpdateCoverImage("");
             PlaybackProgress.Value = 0;
             PositionText.Text = "00:00";
             DurationText.Text = "00:00";
@@ -181,7 +184,72 @@ public partial class ConsolePage : UserControl
             : $"{artist}  ·  {item.Song.Album}";
         NowOrdererText.Text = item.IsIdle ? "空闲歌单" : $"点歌人：{(string.IsNullOrWhiteSpace(item.Uname) ? "未知观众" : item.Uname)}";
         DurationText.Text = UiHelpers.FormatTime(item.Song.Duration);
+        UpdateCoverImage(OrderQueue.NormalizeCoverUrl(item.Song.CoverUrl));
         UpdatePauseButtonText();
+    }
+
+    private void UpdateCoverImage(string url)
+    {
+        url = (url ?? "").Trim();
+        if (url == _currentCoverUrl && CoverImage.Visibility == Visibility.Visible) return;
+        _currentCoverUrl = url;
+        CoverImage.Source = null;
+        CoverImage.Visibility = Visibility.Collapsed;
+        CoverFallbackText.Visibility = Visibility.Visible;
+        if (string.IsNullOrEmpty(url)) return;
+
+        var tokenUrl = url;
+        Task.Run(async () =>
+        {
+            try
+            {
+                System.IO.Directory.CreateDirectory(CoverCacheDir);
+                string hash = Convert.ToHexString(System.Security.Cryptography.MD5.HashData(System.Text.Encoding.UTF8.GetBytes(tokenUrl)))[..16];
+                string ext = tokenUrl.ToLowerInvariant().EndsWith(".png") ? ".png" : ".jpg";
+                string local = System.IO.Path.Combine(CoverCacheDir, hash + ext);
+                if (!System.IO.File.Exists(local))
+                {
+                    using var http = new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(15) };
+                    http.DefaultRequestHeaders.UserAgent.ParseAdd("Mozilla/5.0 (Windows NT 10.0; Win64; x64)");
+                    http.DefaultRequestHeaders.TryAddWithoutValidation("Referer", tokenUrl.Contains("hdslb.com") || tokenUrl.Contains("bilibili") ? "https://www.bilibili.com/" : "https://music.163.com/");
+                    var bytes = await http.GetByteArrayAsync(tokenUrl);
+                    var tmp = local + "." + Guid.NewGuid().ToString("N")[..6] + ".tmp";
+                    await System.IO.File.WriteAllBytesAsync(tmp, bytes);
+                    System.IO.File.Move(tmp, local, true);
+                }
+
+                System.Windows.Media.Imaging.BitmapImage? bmp = null;
+                if (Dispatcher.CheckAccess()) bmp = CreateBitmap(local);
+                else bmp = Dispatcher.Invoke(() => CreateBitmap(local));
+                if (bmp != null)
+                {
+                    Dispatcher.Invoke(() =>
+                    {
+                        if (_detached || _currentCoverUrl != tokenUrl) return;
+                        CoverImage.Source = bmp;
+                        CoverImage.Visibility = Visibility.Visible;
+                        CoverFallbackText.Visibility = Visibility.Collapsed;
+                    });
+                }
+            }
+            catch { }
+        });
+    }
+
+    private static System.Windows.Media.Imaging.BitmapImage? CreateBitmap(string local)
+    {
+        try
+        {
+            var bmp = new System.Windows.Media.Imaging.BitmapImage();
+            bmp.BeginInit();
+            bmp.CacheOption = System.Windows.Media.Imaging.BitmapCacheOption.OnLoad;
+            bmp.DecodePixelWidth = 160;
+            bmp.UriSource = new Uri(local);
+            bmp.EndInit();
+            bmp.Freeze();
+            return bmp;
+        }
+        catch { return null; }
     }
 
     private void OnLyricLineChanged(string line)
